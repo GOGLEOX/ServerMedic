@@ -1,0 +1,30 @@
+name: Bug report
+description: Something is broken or doesn't match the docs
+labels: [bug]
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Server Medic, Forge and Java
+      placeholder: Server Medic 0.3.0, Forge 47.4.32, Java 17
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the steps, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The relevant part of logs/latest.log. Remove player names and IP addresses first.
+      render: text
+  - type: input
+    id: mods
+    attributes:
+      label: Other mods
+      description: A modpack name or the mods that seem related
