@@ -43,6 +43,8 @@ Everything is in the `servermedic` folder inside the world.
 | `preferences.json` | Alert settings and what each admin has seen, by player UUID |
 | `reports/` | Saved reports |
 
+`incidents.jsonl` can hold older states of an incident too. The last line with its number counts. Deleted incidents leave the file at the next start at the latest.
+
 Files are only written when something happens, never for routine measurements. An open incident is saved once a minute.
 
 If a file is damaged, what can be read is kept and the damaged file is copied next to it as `.damaged-1` to `.damaged-3`. If the disk is full or the folder can't be written, monitoring goes on, saving is retried, and `/medic overhead` shows the reason. Files from a newer version of the mod are left alone, and so are links.

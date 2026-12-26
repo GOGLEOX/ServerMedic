@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
@@ -91,8 +92,26 @@ class IncidentsTest {
     }
 
     private void save(long nextId, Incident... all) throws IOException {
-        Files.createDirectories(folder());
-        Files.write(file(IncidentFile.NAME), IncidentFile.write(List.of(all), nextId));
+        Files.deleteIfExists(file(IncidentFile.NAME));
+        new IncidentFile(file(IncidentFile.NAME)).append(List.of(all), nextId);
+    }
+
+    /** Loads incidents the way a command does, running the disk and server threads in between. */
+    private List<Incident> load(List<Long> ids) {
+        List<List<Incident>> result = new ArrayList<>();
+        incidents.load(ids, Runnable::run, result::add);
+        if (result.isEmpty()) {
+            runDisk();
+        }
+        return result.get(0);
+    }
+
+    private List<Incident> all() {
+        return load(incidents.ids());
+    }
+
+    private Incident find(long id) {
+        return load(List.of(id)).get(0);
     }
 
     private static Incident past(long id) {
@@ -112,11 +131,11 @@ class IncidentsTest {
         open();
         assertEquals(1, run(10, 10).size());
         run(40, 20);
-        Incident before = incidents.find(1).orElseThrow();
+        Incident before = find(1);
         assertEquals(State.RECOVERED, before.state());
         restart();
-        assertEquals(before, incidents.find(1).orElseThrow());
-        assertEquals(1, incidents.all().size());
+        assertEquals(before, find(1));
+        assertEquals(1, all().size());
     }
 
     @Test
@@ -124,16 +143,16 @@ class IncidentsTest {
         open();
         run(10, 10);
         restart();
-        Incident found = incidents.find(1).orElseThrow();
+        Incident found = find(1);
         assertEquals(State.INTERRUPTED, found.state());
         assertEquals(Duration.ofSeconds(50), found.observed());
         assertTrue(incidents.open().isEmpty());
 
         // Healthy samples afterwards belong to the new run and say nothing about the old incident.
         assertTrue(run(50, 20).isEmpty());
-        assertEquals(State.INTERRUPTED, incidents.find(1).orElseThrow().state());
+        assertEquals(State.INTERRUPTED, find(1).state());
         run(6, 10);
-        assertEquals(2, incidents.all().get(0).id());
+        assertEquals(2, all().get(0).id());
     }
 
     @Test
@@ -147,7 +166,7 @@ class IncidentsTest {
         assertEquals(1, disk.size());
         runDisk();
         open();
-        assertEquals(Duration.ofSeconds(90), incidents.find(1).orElseThrow().observed());
+        assertEquals(Duration.ofSeconds(90), find(1).observed());
     }
 
     @Test
@@ -159,7 +178,7 @@ class IncidentsTest {
         }
         assertEquals(2, disk.size());
         restart();
-        assertEquals(Duration.ofSeconds(10_000), incidents.find(1).orElseThrow().observed());
+        assertEquals(Duration.ofSeconds(10_000), find(1).observed());
         assertFalse(incidents.preference(ADMIN).subscribed());
     }
 
@@ -171,7 +190,7 @@ class IncidentsTest {
         runDisk();
         run(1, 10);
         assertTrue(incidents.storageProblem().isPresent());
-        assertEquals(1, incidents.all().size());
+        assertEquals(1, all().size());
 
         Files.delete(folder());
         run(5, 10);
@@ -190,14 +209,14 @@ class IncidentsTest {
         String damaged = String.join("\n", lines);
         Files.writeString(file(IncidentFile.NAME), damaged.substring(0, damaged.length() - 20));
         open();
-        assertEquals(List.of(3L), incidents.all().stream().map(Incident::id).toList());
+        assertEquals(List.of(3L), all().stream().map(Incident::id).toList());
         assertTrue(incidents.historyDamaged());
         assertTrue(Files.exists(file(IncidentFile.NAME + ".damaged-1")));
 
         restart();
         assertFalse(incidents.historyDamaged());
         run(6, 10);
-        assertEquals(9, incidents.all().get(0).id());
+        assertEquals(9, all().get(0).id());
     }
 
     @Test
@@ -205,7 +224,7 @@ class IncidentsTest {
         save(9, past(3));
         Files.writeString(file(IncidentFile.NAME), Files.readString(file(IncidentFile.NAME)).split("\n")[1]);
         open();
-        assertEquals(1, incidents.all().size());
+        assertEquals(1, all().size());
 
         byte[] noise = new byte[5000];
         new java.util.Random(1).nextBytes(noise);
@@ -213,12 +232,82 @@ class IncidentsTest {
             Files.write(file(IncidentFile.NAME), content);
             Files.write(file(PreferenceFile.NAME), content);
             open();
-            assertTrue(incidents.all().isEmpty());
+            assertTrue(all().isEmpty());
             assertTrue(incidents.historyDamaged());
             assertEquals(Preference.DEFAULT, incidents.preference(ADMIN));
         }
         assertTrue(Files.exists(file(IncidentFile.NAME + ".damaged-3")));
         assertFalse(Files.exists(file(IncidentFile.NAME + ".damaged-4")));
+    }
+
+    @Test
+    void olderIncidentsAreReadFromDiskOnRequest() throws IOException {
+        Incident[] many = new Incident[25];
+        for (int i = 0; i < many.length; i++) {
+            many[i] = past(i + 1);
+        }
+        save(26, many);
+        open();
+        assertEquals(25, incidents.ids().size());
+
+        List<Incident> newest = new ArrayList<>();
+        incidents.load(incidents.ids().subList(0, 10), Runnable::run, newest::addAll);
+        assertEquals(25, newest.get(0).id());
+        assertTrue(disk.isEmpty());
+
+        List<Incident> older = new ArrayList<>();
+        incidents.load(List.of(20L, 5L, 99L, 3L), Runnable::run, older::addAll);
+        assertTrue(older.isEmpty());
+        runDisk();
+        assertEquals(List.of(past(20), past(5), past(3)), older);
+
+        Files.delete(file(IncidentFile.NAME));
+        List<List<Incident>> failed = new ArrayList<>();
+        incidents.load(List.of(3L), Runnable::run, failed::add);
+        runDisk();
+        assertEquals(Collections.singletonList(null), failed);
+    }
+
+    @Test
+    void fileIsRewrittenBeforeOutdatedLinesPileUp() throws IOException {
+        open();
+        long largest = 0;
+        for (int i = 0; i < 400; i++) {
+            run(12, 10);
+            runDisk();
+            largest = Math.max(largest, Files.size(file(IncidentFile.NAME)));
+        }
+        assertTrue(largest < 110 * 600, "size " + largest);
+        restart();
+        runDisk();
+        assertEquals(2, Files.readAllLines(file(IncidentFile.NAME)).size());
+        assertEquals(State.INTERRUPTED, find(1).state());
+    }
+
+    @Test
+    void missingLineBreakAtTheEndIsRepaired() throws IOException {
+        save(9, past(3), past(4));
+        String text = Files.readString(file(IncidentFile.NAME));
+        Files.writeString(file(IncidentFile.NAME), text.stripTrailing());
+        open();
+        run(6, 10);
+        restart();
+        assertFalse(incidents.historyDamaged());
+        assertEquals(List.of(9L, 4L, 3L), incidents.ids());
+        assertEquals(past(3), find(3));
+    }
+
+    @Test
+    void brokenDiskHoldsBackOnlySoMuch() throws IOException {
+        open();
+        Files.writeString(folder(), "a file where the folder should be");
+        for (int i = 0; i < 70; i++) {
+            run(6, 10);
+            run(12, 20);
+            runDisk();
+        }
+        assertEquals(50, incidents.ids().size());
+        assertEquals(70, all().get(0).id());
     }
 
     @Test
@@ -229,7 +318,7 @@ class IncidentsTest {
                 {"\"tps\":12.5", "\"tps\":-1"}, {"RECOVERED", "FINE"}, {"\"id\":3", "\"id\":" + Long.MAX_VALUE}}) {
             Files.writeString(file(IncidentFile.NAME), good.replace(change[0], change[1]));
             open();
-            assertTrue(incidents.all().isEmpty(), change[1]);
+            assertTrue(all().isEmpty(), change[1]);
         }
     }
 
@@ -276,9 +365,9 @@ class IncidentsTest {
         config = config(Map.of("incidents", Map.of("retention_days", 30, "maximum_records", 3)));
         save(9, incident(1, Kind.LAG, Severity.WARNING, State.RECOVERED, 31), past(2), past(3), past(4), past(5));
         open();
-        assertEquals(List.of(5L, 4L, 3L), incidents.all().stream().map(Incident::id).toList());
+        assertEquals(List.of(5L, 4L, 3L), all().stream().map(Incident::id).toList());
         run(6, 10);
-        assertEquals(List.of(9L, 5L, 4L), incidents.all().stream().map(Incident::id).toList());
+        assertEquals(List.of(9L, 5L, 4L), all().stream().map(Incident::id).toList());
     }
 
     @Test
@@ -288,19 +377,19 @@ class IncidentsTest {
         wall = wall.plus(Duration.ofDays(4000));
         run(6, 10);
         run(30, 20);
-        assertEquals(2, incidents.all().size());
+        assertEquals(2, all().size());
     }
 
     @Test
     void numbersAreNotReusedWhenTheHistoryIsLost() throws IOException {
         save(41, past(40));
         open();
-        assertEquals(1, incidents.takeSummary(ADMIN).orElseThrow().missed().size());
+        assertEquals(1, incidents.takeSummary(ADMIN).orElseThrow().count());
         restart();
         Files.delete(file(IncidentFile.NAME));
         open();
         run(6, 10);
-        assertEquals(41, incidents.all().get(0).id());
+        assertEquals(41, all().get(0).id());
         assertTrue(incidents.takeSummary(ADMIN).isPresent());
     }
 
@@ -309,7 +398,7 @@ class IncidentsTest {
         save(6, past(3), incident(4, Kind.LAG, Severity.CRITICAL, State.RECOVERED, 1), past(5));
         open();
         Incidents.Summary summary = incidents.takeSummary(ADMIN).orElseThrow();
-        assertEquals(3, summary.missed().size());
+        assertEquals(3, summary.count());
         assertEquals(1, summary.critical());
         assertEquals(0, summary.deleted());
         assertTrue(incidents.takeSummary(ADMIN).isEmpty());
@@ -365,19 +454,19 @@ class IncidentsTest {
         open();
         incidents.acknowledge(ADMIN, 7);
         restart();
-        assertTrue(incidents.preference(ADMIN).hasRead(past(7)));
-        assertFalse(incidents.preference(ADMIN).hasRead(past(8)));
-        assertEquals(2, incidents.takeSummary(ADMIN).orElseThrow().missed().size());
+        assertTrue(incidents.preference(ADMIN).hasRead(7));
+        assertFalse(incidents.preference(ADMIN).hasRead(8));
+        assertEquals(2, incidents.takeSummary(ADMIN).orElseThrow().count());
 
         for (int i = 0; i < 5; i++) {
             run(6, 10);
-            incidents.acknowledge(ADMIN, incidents.all().get(0).id());
+            incidents.acknowledge(ADMIN, all().get(0).id());
             run(30, 20);
         }
         assertTrue(incidents.preference(ADMIN).acknowledged().size() <= 3);
         incidents.acknowledgeAll(ADMIN);
         assertTrue(incidents.preference(ADMIN).acknowledged().isEmpty());
-        assertTrue(incidents.preference(ADMIN).hasRead(incidents.all().get(0)));
+        assertTrue(incidents.preference(ADMIN).hasRead(all().get(0).id()));
     }
 
     @Test
@@ -396,8 +485,8 @@ class IncidentsTest {
         run(6, 10);
         config = config(Map.of("incidents", Map.of("enabled", false)));
         incidents.configure(config);
-        assertEquals(State.INTERRUPTED, incidents.find(1).orElseThrow().state());
+        assertEquals(State.INTERRUPTED, find(1).state());
         assertTrue(run(20, 10).isEmpty());
-        assertEquals(1, incidents.all().size());
+        assertEquals(1, all().size());
     }
 }

@@ -13,7 +13,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -36,17 +37,13 @@ public final class Incidents {
     /**
      * What an admin missed.
      *
-     * @param missed  incidents they haven't been told about in full, newest first
-     * @param deleted how many more there were that are no longer kept
+     * @param count    incidents they haven't been told about in full
+     * @param critical how many of those were critical
+     * @param open     how many of those are still going on
+     * @param newest   the number of the newest one
+     * @param deleted  how many more there were that are no longer kept
      */
-    public record Summary(List<Incident> missed, long deleted) {
-        public long open() {
-            return missed.stream().filter(Incident::open).count();
-        }
-
-        public long critical() {
-            return missed.stream().filter(i -> i.severity() == Severity.CRITICAL).count();
-        }
+    public record Summary(int count, long critical, long open, long newest, long deleted) {
     }
 
     private final Supplier<Instant> wallClock;
@@ -56,11 +53,9 @@ public final class Incidents {
 
     private final Map<Kind, Detector> detectors = new EnumMap<>(Kind.class);
     private final Map<Kind, AlertGate> gates = new EnumMap<>(Kind.class);
-    private final SnapshotFile incidentFile;
     private final SnapshotFile preferenceFile;
     private final Map<UUID, Preference> preferences = new LinkedHashMap<>();
-    private final IncidentLog log;
-    private boolean historyDamaged;
+    private final History history;
     private long savedAt;
 
     /**
@@ -78,55 +73,19 @@ public final class Incidents {
         this.startedWall = wallClock.get();
         this.startedAt = clock.getAsLong();
         this.savedAt = startedAt;
-        this.incidentFile = new SnapshotFile(folder.resolve(IncidentFile.NAME), disk);
         this.preferenceFile = new SnapshotFile(folder.resolve(PreferenceFile.NAME), disk);
 
         loadPreferences(folder.resolve(PreferenceFile.NAME));
-        IncidentFile.Loaded loaded = loadIncidents(folder.resolve(IncidentFile.NAME));
+        this.history = new History(folder.resolve(IncidentFile.NAME), disk);
         // Numbers stay unique even if the incident file was lost, or old marks would hide new incidents.
-        long next = Math.max(loaded.nextId(), preferences.values().stream()
-                .mapToLong(p -> Math.max(p.toldThrough(), p.readThrough()) + 1).max().orElse(1));
-        this.log = new IncidentLog(loaded.incidents(), next);
-
-        boolean changed = loaded.damagedLines() > 0;
-        for (Incident incident : loaded.incidents()) {
-            if (incident.open()) {
-                log.put(incident.interrupted());
-                EventLog.warn("incident_interrupted", "id", incident.id(), "reason", "the server stopped");
-                changed = true;
-            }
-        }
-        if (prune(config) || changed) {
-            saveIncidents();
-        }
+        preferences.values().forEach(p -> history.skipTo(Math.max(p.toldThrough(), p.readThrough()) + 1));
+        prune(config);
+        history.tidy();
+        history.save(startedAt);
         UUID session = UUID.randomUUID();
         for (Kind kind : Kind.values()) {
-            detectors.put(kind, new Detector(kind, session, log::takeId));
+            detectors.put(kind, new Detector(kind, session, history::takeId));
             gates.put(kind, new AlertGate());
-        }
-    }
-
-    private IncidentFile.Loaded loadIncidents(Path file) {
-        IncidentFile.Loaded nothing = new IncidentFile.Loaded(List.of(), 1, 0, false);
-        try {
-            byte[] content = LocalFiles.read(file, IncidentFile.MAX_BYTES);
-            if (content == null) {
-                return nothing;
-            }
-            IncidentFile.Loaded loaded = IncidentFile.read(content);
-            if (loaded.newerSchema()) {
-                incidentFile.block("written by a newer version of Server Medic");
-            } else if (loaded.damagedLines() > 0) {
-                historyDamaged = true;
-                LocalFiles.keepDamaged(file);
-                EventLog.warn("storage_damaged", "file", IncidentFile.NAME, "lost_lines", loaded.damagedLines(),
-                        "kept", loaded.incidents().size(), "detail", "a copy of the damaged file was kept");
-            }
-            return loaded;
-        } catch (IOException e) {
-            historyDamaged = true;
-            incidentFile.block(SnapshotFile.describe(e));
-            return nothing;
         }
     }
 
@@ -139,7 +98,7 @@ public final class Incidents {
             try {
                 Map<UUID, Preference> loaded = PreferenceFile.read(content);
                 if (loaded == null) {
-                    preferenceFile.block("written by a newer version of Server Medic");
+                    preferenceFile.attempts().block("written by a newer version of Server Medic");
                 } else {
                     preferences.putAll(loaded);
                 }
@@ -149,7 +108,7 @@ public final class Incidents {
                         "detail", "alert settings start over, a copy of the damaged file was kept");
             }
         } catch (IOException e) {
-            preferenceFile.block(SnapshotFile.describe(e));
+            preferenceFile.attempts().block(SnapshotFile.describe(e));
         }
     }
 
@@ -167,20 +126,22 @@ public final class Incidents {
                 Detector detector = detectors.get(kind);
                 Event event = detector.sample(sample, wallClock.get(), config.alerts());
                 if (event != null) {
-                    log.put(event.incident());
+                    history.put(event.incident());
                     gates.get(kind).offer(event);
                     changed = true;
                 } else if (detector.open() != null) {
-                    log.put(detector.open());
-                    changed |= checkpoint;
+                    if (checkpoint) {
+                        history.put(detector.open());
+                        changed = true;
+                    }
                 }
             }
             if (changed) {
                 prune(config);
-                saveIncidents();
+                savedAt = now;
             }
         }
-        incidentFile.update(now);
+        history.save(now);
         preferenceFile.update(now);
     }
 
@@ -212,47 +173,46 @@ public final class Incidents {
 
     /** Takes over new settings. Turning incidents off leaves an open one marked as interrupted. */
     public void configure(MedicConfig config) {
-        boolean changed = prune(config);
+        prune(config);
         if (!config.incidents().enabled()) {
             for (Detector detector : detectors.values()) {
                 Incident last = detector.interrupt();
                 if (last != null) {
-                    log.put(last);
-                    changed = true;
+                    history.put(last);
                 }
             }
         }
-        if (changed) {
-            saveIncidents();
-        }
+        history.save(clock.getAsLong());
     }
 
     /**
      * Uses the time since the start instead of the system clock, so that a clock set forward by mistake
      * doesn't delete the history.
      */
-    private boolean prune(MedicConfig config) {
+    private void prune(MedicConfig config) {
         Instant now = startedWall.plusNanos(clock.getAsLong() - startedAt);
-        return log.prune(now, config.incidents().retentionDays(), config.incidents().maximumRecords());
+        history.prune(now, config.incidents().retentionDays(), config.incidents().maximumRecords());
     }
 
-    private void saveIncidents() {
-        long now = clock.getAsLong();
-        savedAt = now;
-        List<Incident> all = log.all();
-        long nextId = log.nextId();
-        incidentFile.save(() -> IncidentFile.write(all, nextId), now);
+    /** The numbers of all kept incidents, newest first. */
+    public List<Long> ids() {
+        return List.copyOf(history.entries().descendingKeySet());
     }
 
-    /** Newest first. */
-    public List<Incident> all() {
-        List<Incident> all = new ArrayList<>(log.all());
-        Collections.reverse(all);
-        return all;
+    public boolean has(long id) {
+        return history.entries().containsKey(id);
     }
 
-    public Optional<Incident> find(long id) {
-        return log.find(id);
+    /**
+     * Gets incidents in the order asked for. The newest are handed over right away, older ones once they
+     * are read from disk.
+     *
+     * @param done called on the server thread with what was found, or null if the file can't be read
+     */
+    public void load(Collection<Long> ids, Executor serverThread, Consumer<List<Incident>> done) {
+        history.load(ids, serverThread, loaded -> done.accept(loaded == null ? null : loaded.stream()
+                .map(incident -> open().stream().filter(i -> i.id() == incident.id()).findFirst().orElse(incident))
+                .toList()));
     }
 
     public List<Incident> open() {
@@ -270,25 +230,25 @@ public final class Incidents {
         if (preferences.size() > MAX_ADMINS) {
             preferences.remove(preferences.keySet().iterator().next());
         }
-        long oldest = log.all().stream().mapToLong(Incident::id).min().orElse(log.nextId());
+        long oldest = history.entries().isEmpty() ? history.newestId() + 1 : history.entries().firstKey();
         preferences.replaceAll((id, each) -> each.withReadThrough(Math.max(each.readThrough(), oldest - 1)));
         Map<UUID, Preference> copy = new LinkedHashMap<>(preferences);
         preferenceFile.save(() -> PreferenceFile.write(copy), clock.getAsLong());
     }
 
     public void acknowledge(UUID admin, long incident) {
-        if (!preference(admin).hasRead(find(incident).orElseThrow())) {
+        if (!preference(admin).hasRead(incident)) {
             setPreference(admin, preference(admin).withRead(incident));
         }
     }
 
     public void acknowledgeAll(UUID admin) {
-        setPreference(admin, preference(admin).withReadThrough(log.nextId() - 1));
+        setPreference(admin, preference(admin).withReadThrough(history.newestId()));
     }
 
     /** Remembers that an online admin has seen everything up to now, once nothing is open anymore. */
     public void delivered(UUID admin) {
-        long newest = log.nextId() - 1;
+        long newest = history.newestId();
         if (open().isEmpty() && preference(admin).toldThrough() < newest) {
             setPreference(admin, preference(admin).withToldThrough(newest));
         }
@@ -298,39 +258,42 @@ public final class Incidents {
     public Optional<Summary> takeSummary(UUID admin) {
         Preference preference = preference(admin);
         long told = preference.toldThrough();
-        List<Incident> missed = all().stream()
-                .filter(i -> i.id() > told && preference.covers(i) && !preference.hasRead(i))
+        var untold = history.entries().tailMap(told, false).values();
+        List<History.Entry> missed = untold.stream()
+                .filter(entry -> preference.covers(entry.severity()) && !preference.hasRead(entry.id()))
                 .toList();
         if (missed.isEmpty()) {
             return Optional.empty();
         }
-        long kept = all().stream().filter(i -> i.id() > told).count();
-        long deleted = told == 0 ? 0 : log.nextId() - 1 - told - kept;
-        setPreference(admin, preference.withToldThrough(log.nextId() - 1));
-        return Optional.of(new Summary(missed, deleted));
+        Summary summary = new Summary(missed.size(),
+                missed.stream().filter(entry -> entry.severity() == Severity.CRITICAL).count(),
+                missed.stream().filter(History.Entry::open).count(),
+                missed.get(missed.size() - 1).id(),
+                told == 0 ? 0 : history.newestId() - told - untold.size());
+        setPreference(admin, preference.withToldThrough(history.newestId()));
+        return Optional.of(summary);
     }
 
     /** True if part of the history could not be read when the server started. */
     public boolean historyDamaged() {
-        return historyDamaged;
+        return history.damaged();
     }
 
     /** Why something isn't being saved right now, or empty if all is well. */
     public Optional<String> storageProblem() {
-        String problem = incidentFile.problem() != null ? incidentFile.problem() : preferenceFile.problem();
-        return Optional.ofNullable(problem);
+        return Optional.ofNullable(history.attempts().problem())
+                .or(() -> Optional.ofNullable(preferenceFile.attempts().problem()));
     }
 
     /** Saves the latest state of an open incident, for the next start to pick up. */
     public void beforeStop() {
-        if (!open().isEmpty()) {
-            saveIncidents();
-        }
+        open().forEach(history::put);
+        history.save(clock.getAsLong());
     }
 
     /** Writes what is left. Call after the disk thread has finished. */
     public void finish() {
-        incidentFile.finish(clock.getAsLong());
+        history.finish(clock.getAsLong());
         preferenceFile.finish(clock.getAsLong());
     }
 }

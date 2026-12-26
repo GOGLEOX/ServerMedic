@@ -37,7 +37,7 @@ final class IncidentText {
     }
 
     static String summary(Incidents.Summary summary) {
-        int count = summary.missed().size();
+        int count = summary.count();
         StringBuilder text = new StringBuilder(count == 1 ? "1 incident" : count + " incidents")
                 .append(" since you were last told");
         if (summary.critical() > 0) {

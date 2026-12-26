@@ -48,17 +48,17 @@ public record Preference(
         return new Preference(subscribed, minimum, toldThrough, Math.max(readThrough, id), rest);
     }
 
-    public boolean hasRead(Incident incident) {
-        return incident.id() <= readThrough || acknowledged.contains(incident.id());
+    public boolean hasRead(long incident) {
+        return incident <= readThrough || acknowledged.contains(incident);
     }
 
-    boolean covers(Incident incident) {
-        return subscribed && incident.severity().compareTo(minimum) >= 0;
+    boolean covers(Severity severity) {
+        return subscribed && severity.compareTo(minimum) >= 0;
     }
 
     /** Whether to send this event. Acknowledging an incident silences it unless it gets worse. */
     public boolean wants(Event event) {
-        return covers(event.incident())
-                && (event.type() == Event.Type.ESCALATED || !hasRead(event.incident()));
+        return covers(event.incident().severity())
+                && (event.type() == Event.Type.ESCALATED || !hasRead(event.incident().id()));
     }
 }

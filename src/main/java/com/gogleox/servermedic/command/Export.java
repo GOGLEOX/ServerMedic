@@ -22,13 +22,15 @@ import java.util.List;
  * @param json for tools
  */
 record Export(String text, String json) {
-    private static final int MAX_INCIDENTS = 100;
+    static final int MAX_INCIDENTS = 100;
 
-    /** @param platform the Minecraft, Forge and Java versions */
-    static Export health(MedicRuntime runtime, String platform, long now, Instant wall) {
+    /**
+     * @param listed   the newest incidents, at most {@link #MAX_INCIDENTS}
+     * @param platform the Minecraft, Forge and Java versions
+     */
+    static Export health(MedicRuntime runtime, List<Incident> listed, String platform, long now, Instant wall) {
         MedicConfig config = runtime.config();
-        List<Incident> recent = runtime.incidents().all();
-        List<Incident> listed = recent.subList(0, Math.min(MAX_INCIDENTS, recent.size()));
+        int kept = runtime.incidents().ids().size();
 
         StringBuilder text = header("Server Medic report", runtime, platform, wall);
         section(text, "Now", Report.health(runtime.monitor(), now, config,
@@ -37,7 +39,7 @@ record Export(String text, String json) {
         runtime.monitor().world().ifPresent(world -> section(text, "Dimensions", Report.dimensions(world)));
         section(text, "Server Medic itself", Report.overhead(runtime.monitor(), runtime.scheduler(),
                 runtime.failures(), now, config.resources(), runtime.incidents().storageProblem()));
-        section(text, "Incidents, " + listed.size() + " of " + recent.size() + " kept",
+        section(text, "Incidents, " + listed.size() + " of " + kept + " kept",
                 listed.stream().map(i -> IncidentText.row(i, wall)).toList());
 
         JsonObject json = root("health", runtime, platform, wall);
@@ -52,7 +54,7 @@ record Export(String text, String json) {
         JsonArray incidents = new JsonArray();
         listed.forEach(incident -> incidents.add(incident.toJson()));
         json.add("incidents", incidents);
-        json.addProperty("incidents_kept", recent.size());
+        json.addProperty("incidents_kept", kept);
         return finish(text, json);
     }
 

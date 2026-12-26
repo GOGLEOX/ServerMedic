@@ -20,7 +20,7 @@ public final class LocalFiles {
     private LocalFiles() {
     }
 
-    static void createFolder(Path folder) throws IOException {
+    public static void createFolder(Path folder) throws IOException {
         if (Files.isSymbolicLink(folder)) {
             throw new IOException("folder is a link");
         }
@@ -29,8 +29,16 @@ public final class LocalFiles {
 
     /** @return null if there is no such file */
     public static byte[] read(Path file, long maxBytes) throws IOException {
+        return check(file, maxBytes) ? Files.readAllBytes(file) : null;
+    }
+
+    /**
+     * @return false if there is no such file
+     * @throws IOException if it is something the mod won't read
+     */
+    public static boolean check(Path file, long maxBytes) throws IOException {
         if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
-            return null;
+            return false;
         }
         if (Files.isSymbolicLink(file.getParent()) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("not a regular file");
@@ -38,18 +46,23 @@ public final class LocalFiles {
         if (Files.size(file) > maxBytes) {
             throw new IOException("file is too large");
         }
-        return Files.readAllBytes(file);
+        return true;
     }
 
     /** Replaces the file in one step, so a crash leaves either the old version or the new one. */
     static void replace(Path file, byte[] content) throws IOException {
         createFolder(file.getParent());
-        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("not a regular file");
-        }
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.deleteIfExists(temporary);
         create(temporary, content);
+        moveOver(temporary, file);
+    }
+
+    /** Puts a finished temporary file in place of the real one. */
+    public static void moveOver(Path temporary, Path file) throws IOException {
+        if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("not a regular file");
+        }
         try {
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {

@@ -31,6 +31,7 @@ import net.minecraftforge.versions.forge.ForgeVersion;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -101,11 +102,11 @@ public final class MedicCommand {
                         .then(literal("ack", Action.ALERTS)
                                 .then(node("all", Action.ALERTS, MedicCommand::acknowledgeAll))
                                 .then(incidentId(Action.ALERTS, MedicCommand::acknowledge))))
-                .then(node("report", Action.REPORT, (context, current) -> report(context, current, Export.health(
-                                current, platform(), System.nanoTime(), Instant.now())))
+                .then(node("report", Action.REPORT, this::healthReport)
                         .then(literal("incident", Action.REPORT).then(incidentId(Action.REPORT,
-                                (context, current) -> report(context, current, Export.incident(
-                                        current, find(context, current), platform(), Instant.now()))))))
+                                (context, current) -> loadOne(context, current, Action.REPORT, incident ->
+                                        report(context.getSource(), current, Export.incident(
+                                                current, incident, platform(), Instant.now())))))))
                 .then(node("overhead", Action.VIEW, this::overhead))
                 .then(node("reload", Action.CONFIGURE, this::reload)));
     }
@@ -225,48 +226,87 @@ public final class MedicCommand {
         }
     }
 
-    private static void incidents(CommandContext<CommandSourceStack> context, MedicRuntime current, int number)
+    private void incidents(CommandContext<CommandSourceStack> context, MedicRuntime current, int number)
             throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        List<Incident> all = current.incidents().all();
-        Page<Incident> page = Page.of(all, number);
+        Page<Long> page = Page.of(current.incidents().ids(), number);
         if (page == null) {
             throw failure("There is no page " + number + ".");
         }
-        Chat.send(source, Chat.title("Incidents, newest first"));
-        if (!current.config().incidents().enabled()) {
-            Chat.send(source, Chat.note("New incidents aren't recorded, that's turned off in the config."));
-        } else if (all.isEmpty()) {
-            Chat.send(source, Chat.note("None recorded."));
-        }
-        Instant now = Instant.now();
-        for (Incident incident : page.items()) {
-            Report.Line row = IncidentText.row(incident, now);
-            Chat.send(source, Chat.run(row.label(), "/medic incident " + incident.id())
-                    .append(" ").append(Chat.value(row)));
-        }
-        if (current.incidents().historyDamaged()) {
-            Chat.send(source, Chat.warning("Part of the history could not be read. See the server log."));
-        }
-        pageLinks(source, page, "/medic incidents ");
+        load(source, current, Action.VIEW, page.items(), incidents -> {
+            Chat.send(source, Chat.title("Incidents, newest first"));
+            if (!current.config().incidents().enabled()) {
+                Chat.send(source, Chat.note("New incidents aren't recorded, that's turned off in the config."));
+            } else if (incidents.isEmpty()) {
+                Chat.send(source, Chat.note("None recorded."));
+            }
+            Instant now = Instant.now();
+            for (Incident incident : incidents) {
+                Report.Line row = IncidentText.row(incident, now);
+                Chat.send(source, Chat.run(row.label(), "/medic incident " + incident.id())
+                        .append(" ").append(Chat.value(row)));
+            }
+            if (current.incidents().historyDamaged()) {
+                Chat.send(source, Chat.warning("Part of the history could not be read. See the server log."));
+            }
+            pageLinks(source, page, "/medic incidents ");
+        });
     }
 
-    private static Incident find(CommandContext<CommandSourceStack> context, MedicRuntime current)
+    /**
+     * Gets incidents and continues with them. Older ones are read from disk first, which takes a moment,
+     * so permission is checked again after that.
+     */
+    private void load(CommandSourceStack source, MedicRuntime current, Action action, List<Long> ids,
+                      Consumer<List<Incident>> then) {
+        boolean[] later = {false};
+        current.incidents().load(ids, source.getServer(), incidents -> {
+            if (later[0] && (runtime.get() != current || !gatekeeper.allows(source, current, action))) {
+                return;
+            }
+            if (incidents == null) {
+                source.sendFailure(Component.literal("The incident history can't be read right now. "
+                        + "See the server log."));
+            } else {
+                then.accept(incidents);
+            }
+        });
+        later[0] = true;
+    }
+
+    private void loadOne(CommandContext<CommandSourceStack> context, MedicRuntime current, Action action,
+                         Consumer<Incident> then) throws CommandSyntaxException {
+        long id = knownId(context, current);
+        load(context.getSource(), current, action, List.of(id), found -> {
+            if (found.isEmpty()) {
+                context.getSource().sendFailure(Component.literal("Incident " + id + " can't be read."));
+            } else {
+                then.accept(found.get(0));
+            }
+        });
+    }
+
+    private static long knownId(CommandContext<CommandSourceStack> context, MedicRuntime current)
             throws CommandSyntaxException {
         long id = LongArgumentType.getLong(context, "id");
-        return current.incidents().find(id).orElseThrow(
-                () -> failure("There is no incident " + id + ", or it is no longer kept."));
+        if (!current.incidents().has(id)) {
+            throw failure("There is no incident " + id + ", or it is no longer kept.");
+        }
+        return id;
     }
 
     private void incident(CommandContext<CommandSourceStack> context, MedicRuntime current)
             throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        Incident incident = find(context, current);
+        loadOne(context, current, Action.VIEW, incident -> showIncident(source, current, incident));
+    }
+
+    private void showIncident(CommandSourceStack source, MedicRuntime current, Incident incident) {
         Chat.send(source, Chat.title("Incident " + incident.id() + ", " + incident.kind().label()));
         IncidentText.details(incident).forEach(line -> Chat.send(source, Chat.line(line)));
         MutableComponent links = Chat.note("");
         if (source.getEntity() instanceof ServerPlayer player && gatekeeper.allows(source, current, Action.ALERTS)) {
-            links.append(current.incidents().preference(player.getUUID()).hasRead(incident)
+            links.append(current.incidents().preference(player.getUUID()).hasRead(incident.id())
                     ? Chat.note("Acknowledged ")
                     : Chat.run("[acknowledge]", "/medic alerts ack " + incident.id()).append(" "));
         }
@@ -312,10 +352,10 @@ public final class MedicCommand {
     private static void acknowledge(CommandContext<CommandSourceStack> context, MedicRuntime current)
             throws CommandSyntaxException {
         ServerPlayer player = alertPlayer(context.getSource());
-        Incident incident = find(context, current);
-        current.incidents().acknowledge(player.getUUID(), incident.id());
-        Chat.send(context.getSource(), Chat.note("Incident " + incident.id() + " acknowledged."
-                + (incident.open() ? " You'll only hear about it again if it gets worse." : "")));
+        long id = knownId(context, current);
+        current.incidents().acknowledge(player.getUUID(), id);
+        Chat.send(context.getSource(), Chat.note("Incident " + id + " acknowledged."
+                + (current.incidents().open().stream().anyMatch(incident -> incident.id() == id) ? " You'll only hear about it again if it gets worse." : "")));
     }
 
     private static void acknowledgeAll(CommandContext<CommandSourceStack> context, MedicRuntime current)
@@ -324,9 +364,14 @@ public final class MedicCommand {
         Chat.send(context.getSource(), Chat.note("All incidents acknowledged."));
     }
 
-    private static void report(CommandContext<CommandSourceStack> context, MedicRuntime current, Export export)
-            throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
+    private void healthReport(CommandContext<CommandSourceStack> context, MedicRuntime current) {
+        List<Long> ids = current.incidents().ids();
+        load(context.getSource(), current, Action.REPORT, ids.subList(0, Math.min(Export.MAX_INCIDENTS, ids.size())),
+                incidents -> report(context.getSource(), current, Export.health(
+                        current, incidents, platform(), System.nanoTime(), Instant.now())));
+    }
+
+    private static void report(CommandSourceStack source, MedicRuntime current, Export export) {
         boolean started = current.writeReport(export.text(), export.json(), source.getServer(), (name, problem) -> {
             if (name == null) {
                 source.sendFailure(Component.literal("Report not saved: " + problem));
@@ -336,7 +381,8 @@ public final class MedicCommand {
             }
         });
         if (!started) {
-            throw failure("Another report is still being saved. Try again in a moment.");
+            source.sendFailure(Component.literal("Another report is still being saved. Try again in a moment."));
+            return;
         }
         Chat.send(source, Chat.note("Saving the report. Its name is also written to the server log."));
     }

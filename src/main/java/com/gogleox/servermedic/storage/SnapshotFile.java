@@ -1,11 +1,8 @@
 package com.gogleox.servermedic.storage;
 
-import com.gogleox.servermedic.log.EventLog;
-
 import java.io.IOException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
@@ -15,40 +12,27 @@ import java.util.function.Supplier;
  * or full disk can't pile up work. Used on the server thread, which never waits for the disk.
  */
 public final class SnapshotFile {
-    private static final long FIRST_RETRY = Duration.ofSeconds(5).toNanos();
-    private static final long LONGEST_RETRY = Duration.ofMinutes(5).toNanos();
-
     private final Path file;
     private final Executor disk;
+    private final Attempts attempts;
     private Supplier<byte[]> waiting;
     private Supplier<byte[]> writing;
     /** Set by the disk thread when a write ends. Empty text means it worked. */
     private volatile String outcome;
 
-    private String blocked;
-    private String failure;
-    private long retryDelay;
-    private long retryAt;
-
     public SnapshotFile(Path file, Executor disk) {
         this.file = file;
         this.disk = disk;
+        this.attempts = new Attempts(file.getFileName().toString());
     }
 
-    /** Stops all writing for this run, to keep a file that could not be read. */
-    public void block(String reason) {
-        blocked = reason;
-        EventLog.warn("storage_off", "file", file.getFileName(), "reason", reason);
-    }
-
-    /** Why the file isn't being saved right now, or null if all is well. */
-    public String problem() {
-        return blocked != null ? blocked : failure;
+    public Attempts attempts() {
+        return attempts;
     }
 
     /** @param content builds the bytes on the disk thread, so it must only use values that don't change */
     public void save(Supplier<byte[]> content, long now) {
-        if (blocked == null) {
+        if (!attempts.blocked()) {
             waiting = content;
             update(now);
         }
@@ -57,7 +41,7 @@ public final class SnapshotFile {
     /** Takes in the result of the last write and starts the next one if it is due. */
     public void update(long now) {
         finishWrite(now);
-        if (waiting == null || writing != null || failure != null && now - retryAt < 0) {
+        if (waiting == null || writing != null || !attempts.ready(now)) {
             return;
         }
         Supplier<byte[]> next = waiting;
@@ -77,18 +61,9 @@ public final class SnapshotFile {
         }
         outcome = null;
         if (result.isEmpty()) {
-            if (failure != null) {
-                EventLog.info("storage_recovered", "file", file.getFileName());
-            }
-            failure = null;
-            retryDelay = 0;
+            attempts.succeeded();
         } else {
-            if (failure == null) {
-                EventLog.warn("storage_failed", "file", file.getFileName(), "reason", result);
-            }
-            failure = result;
-            retryDelay = retryDelay == 0 ? FIRST_RETRY : Math.min(LONGEST_RETRY, retryDelay * 2);
-            retryAt = now + retryDelay;
+            attempts.failed(result, now);
             if (waiting == null) {
                 waiting = writing;
             }
@@ -103,7 +78,7 @@ public final class SnapshotFile {
             String result = write(waiting);
             waiting = null;
             if (!result.isEmpty()) {
-                EventLog.warn("storage_failed", "file", file.getFileName(), "reason", result);
+                attempts.failed(result, now);
             }
         }
     }

@@ -47,8 +47,8 @@ public final class AlertSender {
                 player.sendSystemMessage(Chat.note("[Server Medic] ")
                         .append(Chat.warning(IncidentText.summary(summary)))
                         .append(" ")
-                        .append(summary.missed().size() == 1
-                                ? Chat.run("[details]", "/medic incident " + summary.missed().get(0).id())
+                        .append(summary.count() == 1
+                                ? Chat.run("[details]", "/medic incident " + summary.newest())
                                 : Chat.run("[show]", "/medic incidents"))));
     }
 
