@@ -1,0 +1,107 @@
+# Server Medic configuration for this world.
+#
+# Read when the server starts and when you run /medic reload. If any value is invalid the whole file
+# is rejected and the problems are written to the server log. A reload then keeps the old settings. A
+# start uses safe defaults until you fix the file. This file is never changed for you.
+
+[monitoring]
+sample_interval_seconds = 5     # 1 to 60
+history_minutes = 60            # 5 to 120
+dimension_statistics = true
+live_interval_seconds = 2       # 1 to 60, above 3 blinks
+
+# The TPS and mspt (tick time) limits decide what counts as an incident, and set the status and colors in
+# /medic. warning_mspt and critical_mspt also decide when Server Medic does less of its own optional work,
+# and when it stops that work.
+[alerts]
+enabled = true                  # chat alerts. Incidents are recorded either way
+offline_summaries = true        # tell admins on join what they missed
+warning_tps = 18.0              # must be higher than critical_tps
+critical_tps = 15.0
+warning_mspt = 50.0             # must be lower than critical_mspt
+critical_mspt = 75.0
+warning_heap_percent = 85       # Java memory in use, 1 to 100
+sustained_duration_seconds = 30 # how long it must last to count, 5 to 3600
+recovery_duration_seconds = 60  # how long it must be fine again, 5 to 3600
+cooldown_seconds = 120          # between alerts, 10 to 86400
+
+[incidents]
+enabled = true
+retention_days = 30             # 1 to 365
+maximum_records = 1000          # 1 to 10000
+
+# Not used in this version.
+[diagnostics]
+enabled = true
+maximum_duration_seconds = 30   # 5 to 120
+allow_teleport = true
+top_results = 20                # 1 to 50
+maximum_candidates = 5000       # 1 to 10000
+
+[resources]
+optional_tick_budget_ms = 1.0   # 0.1 to 2.0
+routine_target_mspt_overhead = 0.1
+maximum_concurrent_jobs = 1     # fixed at 1
+maximum_queue_entries = 128     # 1 to 1024
+tracked_memory_target_mb = 10   # 1 to 64
+
+# Not used in this version, up to the audit settings under [storage].
+[remediation]
+enabled = true
+require_confirmation = true     # cannot be turned off
+confirmation_timeout_seconds = 30 # 5 to 120
+maximum_entities_per_tick = 100 # 1 to 200
+maximum_entities_per_operation = 1000 # 1 to 5000
+maximum_entities_per_hour = 2000 # 1 to 10000
+audit_logging = true            # cannot be turned off
+broadcast_cleanup = true
+
+[remediation.protection]
+protect_named = true
+protect_tamed = true            # cannot be turned off
+protect_villagers = true
+protect_persistent = true
+protect_unknown_modded = true   # cannot be turned off
+minimum_item_age_seconds = 120  # 0 to 3600
+protected_namespaces = []       # for example ["create"]
+protected_entity_types = []     # for example ["minecraft:allay"]
+protected_item_ids = []         # for example ["minecraft:elytra"]
+protected_tags = []
+minimum_player_distance_blocks = 32 # 0 to 256
+
+[remediation.automation]
+enabled = false
+warning_seconds = 30            # 5 to 600
+cooldown_seconds = 120          # 30 to 86400
+verification_seconds = 30       # 10 to 600
+max_ineffective_attempts = 3    # 1 to 10
+
+[remediation.policies.conservative_items]
+enabled = false
+mode = "threshold"
+category = "items"              # items, xp or projectiles
+allowed_entity_types = ["minecraft:item"]
+dimension = "minecraft:overworld"
+minimum_eligible_entities = 2000
+sustained_seconds = 60          # 5 to 3600
+max_removals = 500              # up to maximum_entities_per_operation
+
+[storage]
+audit_retention_days = 30       # 1 to 365
+audit_maximum_records = 10000   # 100 to 100000
+maximum_reports = 50            # 1 to 500
+maximum_report_kib = 256        # 16 to 4096
+
+# Vanilla operator levels, 0 (everyone) to 4 (owner). luckperms_enabled covers LuckPerms and any other mod
+# that uses Forge's permission system.
+[permissions]
+view_level = 2
+alert_level = 2
+diagnose_level = 3
+teleport_level = 3
+report_level = 3
+remediate_level = 3             # 3 or 4
+audit_level = 3
+configure_level = 4             # fixed at 4
+override_protection_level = 4   # fixed at 4
+luckperms_enabled = true
