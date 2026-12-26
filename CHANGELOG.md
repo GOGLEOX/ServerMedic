@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased
+
+- `/medic` shows TPS, tick time, memory, CPU, garbage collection, and loaded chunks and entities
+- `/medic history`, `/medic dimensions` and a live display above your hotbar
+- Lag and high memory use are recorded as incidents and kept across restarts
+- Chat alerts for admins, with a summary on join of what they missed
+- `/medic report` saves a report you can share
+- Per-world config that can be reloaded without a restart
+- Works with LuckPerms and other mods that use Forge's permission system
