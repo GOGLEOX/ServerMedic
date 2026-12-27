@@ -21,7 +21,7 @@ public final class WorkScheduler {
         NORMAL("full budget"),
         THROTTLED("ticks are slow, using a quarter of the budget"),
         DEGRADED("something in Server Medic failed recently, using a quarter of the budget"),
-        PAUSED("ticks are very slow, optional work is on hold");
+        PAUSED("ticks are very slow, only scans you start go on, slowly");
 
         private final String reason;
 
@@ -107,7 +107,8 @@ public final class WorkScheduler {
      * @param alreadySpent time Server Medic used this tick, which comes out of the same budget
      */
     public void run(long alreadySpent) {
-        if (mode == Mode.PAUSED || (active == null && waiting.isEmpty())) {
+        Job next = active == null ? waiting.peek() : active;
+        if (next == null || mode == Mode.PAUSED && !next.continuesUnderLoad()) {
             return;
         }
         long allowed = (long) (budgetNanos * (mode == Mode.NORMAL ? 1 : THROTTLED_SHARE)) - alreadySpent;
@@ -118,10 +119,11 @@ public final class WorkScheduler {
         long used = 0;
         for (int steps = 0; used < allowed && steps < MAX_STEPS_PER_TICK; steps++) {
             if (active == null) {
-                active = waiting.poll();
-                if (active == null) {
+                next = waiting.peek();
+                if (next == null || mode == Mode.PAUSED && !next.continuesUnderLoad()) {
                     break;
                 }
+                active = waiting.poll();
             }
             stepActive();
             used = clock.getAsLong() - start;

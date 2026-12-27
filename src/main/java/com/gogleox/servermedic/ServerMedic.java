@@ -3,14 +3,21 @@ package com.gogleox.servermedic;
 import com.gogleox.servermedic.command.AlertSender;
 import com.gogleox.servermedic.command.LiveView;
 import com.gogleox.servermedic.command.MedicCommand;
+import com.gogleox.servermedic.diagnostic.LevelReader;
+import com.gogleox.servermedic.diagnostic.LoadedChunks;
+import com.gogleox.servermedic.diagnostic.Scans;
 import com.gogleox.servermedic.monitor.WorldProbe;
 import com.gogleox.servermedic.permission.Gatekeeper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -31,6 +38,7 @@ public final class ServerMedic {
     private final Gatekeeper gatekeeper = new Gatekeeper(this::runtime);
     private final LiveView live = new LiveView(gatekeeper);
     private final AlertSender alerts = new AlertSender(gatekeeper);
+    private final LoadedChunks chunks = new LoadedChunks();
     private volatile MedicRuntime runtime;
 
     public ServerMedic(FMLJavaModLoadingContext context) {
@@ -45,7 +53,8 @@ public final class ServerMedic {
                 world.resolve("serverconfig"),
                 FMLPaths.GAMEDIR.get().resolve("defaultconfigs"),
                 world.resolve(ID),
-                new WorldProbe(event.getServer()));
+                new WorldProbe(event.getServer()),
+                new Scans(chunks, new LevelReader(event.getServer()), System::nanoTime));
     }
 
     /** Fires before the server starts and again on every datapack reload, so it only takes a getter. */
@@ -93,10 +102,34 @@ public final class ServerMedic {
     }
 
     @SubscribeEvent
+    public void onChunkLoaded(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            ChunkPos position = event.getChunk().getPos();
+            chunks.loaded(level.dimension().location().toString(), position.x, position.z);
+        }
+    }
+
+    @SubscribeEvent
+    public void onChunkUnloaded(ChunkEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            ChunkPos position = event.getChunk().getPos();
+            chunks.unloaded(level.dimension().location().toString(), position.x, position.z);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLevelUnloaded(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            chunks.dimensionUnloaded(level.dimension().location().toString());
+        }
+    }
+
+    @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) {
         MedicRuntime stopping = runtime;
         runtime = null;
         live.clear();
+        chunks.clear();
         if (stopping != null) {
             stopping.stop();
         }

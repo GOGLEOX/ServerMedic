@@ -2,6 +2,9 @@ package com.gogleox.servermedic.command;
 
 import com.gogleox.servermedic.MedicRuntime;
 import com.gogleox.servermedic.config.MedicConfig;
+import com.gogleox.servermedic.diagnostic.Scan;
+import com.gogleox.servermedic.diagnostic.Spot;
+import com.gogleox.servermedic.diagnostic.Tally;
 import com.gogleox.servermedic.incident.Incident;
 import com.gogleox.servermedic.monitor.JvmReading;
 import com.gogleox.servermedic.monitor.WindowStats;
@@ -13,10 +16,12 @@ import com.google.gson.JsonObject;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Builds reports that are safe to share: no player names or IDs, coordinates, addresses or file paths.
+ * Builds reports that are safe to share: no player names or IDs, addresses or file paths, and coordinates
+ * only when asked for.
  *
  * @param text for people
  * @param json for tools
@@ -64,6 +69,79 @@ record Export(String text, String json) {
         JsonObject json = root("incident", runtime, platform, wall);
         json.add("incident", incident.toJson());
         return finish(text, json);
+    }
+
+    /** @param coordinates whether to say where the fullest chunks are */
+    static Export scan(MedicRuntime runtime, Scan scan, boolean coordinates, String platform, Instant wall) {
+        Tally sum = scan.sum();
+        String scope = scan.scope().chunk() && !coordinates
+                ? "one chunk in " + scan.scope().dimension() : ScanText.scope(scan);
+        StringBuilder text = header("Server Medic scan " + scan.id(), runtime, platform, wall);
+        List<Report.Line> lines = new ArrayList<>(List.of(Report.Line.of("Scope", scope)));
+        lines.addAll(ScanText.summary(scan));
+        section(text, "Result", lines);
+        text.append("\n").append(ScanText.CAVEAT).append("\n");
+        section(text, "Entity types", ScanText.counts(sum.entities()));
+        section(text, "Block entity types", ScanText.counts(sum.blockEntities()));
+        section(text, "By mod", ScanText.counts(sum.namespaces()));
+        section(text, "Chunks with the most entities", spots(scan.entitySpots(), coordinates));
+        section(text, "Chunks with the most block entities", spots(scan.blockSpots(), coordinates));
+
+        JsonObject json = root("scan", runtime, platform, wall);
+        json.addProperty("scan", scan.id());
+        json.addProperty("scope", scope);
+        json.addProperty("started_utc", scan.startedWall().toString());
+        json.addProperty("state", scan.state().name());
+        json.addProperty("reason", scan.reason());
+        json.addProperty("took_ms", scan.taken().toMillis());
+        json.addProperty("chunks_loaded", scan.total());
+        json.addProperty("chunks_read", scan.read());
+        json.addProperty("chunks_unloaded", scan.unloaded());
+        JsonObject dimensions = new JsonObject();
+        scan.dimensions().forEach((name, tally) -> {
+            JsonObject part = new JsonObject();
+            part.addProperty("chunks", tally.chunks());
+            part.addProperty("active_chunks", tally.tickingChunks());
+            part.addProperty("entities_in_active_chunks", tally.tickingEntities());
+            part.add("entities", counts(tally.entities()));
+            part.add("block_entities", counts(tally.blockEntities()));
+            dimensions.add(name, part);
+        });
+        json.add("dimensions", dimensions);
+        json.add("most_entities", spotsJson(scan.entitySpots(), coordinates));
+        json.add("most_block_entities", spotsJson(scan.blockSpots(), coordinates));
+        return finish(text, json);
+    }
+
+    private static List<Report.Line> spots(List<Spot> spots, boolean coordinates) {
+        return spots.stream().map(spot -> {
+            Report.Line line = ScanText.spot(spot);
+            return coordinates ? line : Report.Line.of("A chunk in " + spot.dimension(), line.value());
+        }).toList();
+    }
+
+    private static JsonObject counts(List<Tally.Count> counts) {
+        JsonObject json = new JsonObject();
+        counts.forEach(count -> json.addProperty(count.name(), count.count()));
+        return json;
+    }
+
+    private static JsonArray spotsJson(List<Spot> spots, boolean coordinates) {
+        JsonArray all = new JsonArray();
+        for (Spot spot : spots) {
+            JsonObject json = new JsonObject();
+            json.addProperty("dimension", spot.dimension());
+            if (coordinates) {
+                json.addProperty("chunk_x", spot.x());
+                json.addProperty("chunk_z", spot.z());
+            }
+            json.addProperty("active", spot.ticking());
+            json.addProperty("count", spot.count());
+            json.addProperty("mostly", spot.mostly());
+            json.addProperty("of_that", spot.ofThat());
+            all.add(json);
+        }
+        return all;
     }
 
     private static StringBuilder header(String title, MedicRuntime runtime, String platform, Instant wall) {

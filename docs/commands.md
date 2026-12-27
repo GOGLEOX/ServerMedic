@@ -10,8 +10,18 @@
 | `/medic alerts [on\|off]` | Your own alert settings | `servermedic.alerts` |
 | `/medic alerts severity <warning\|critical>` | The lowest severity you hear about | `servermedic.alerts` |
 | `/medic alerts ack <id\|all>` | Marks incidents as seen, for you only | `servermedic.alerts` |
+| `/medic diagnose` | Counts what is in all loaded chunks | `servermedic.diagnose` |
+| `/medic diagnose dimension <dimension>` | The same for one dimension | `servermedic.diagnose` |
+| `/medic diagnose status [id]` | Progress or result of a scan, the newest if you don't pick one | `servermedic.diagnose` |
+| `/medic diagnose cancel <id>` | Stops a scan | `servermedic.diagnose` |
+| `/medic diagnose show <id> <list> [page]` | One list from a scan: `entities`, `blocks`, `mods`, `crowded` or `machines` | `servermedic.diagnose` |
+| `/medic entities [dimension]` | Entity types from the last scan | `servermedic.view` |
+| `/medic inspect <dimension> <chunkX> <chunkZ>` | Everything in one loaded chunk | `servermedic.diagnose` |
+| `/medic teleport <dimension> <chunkX> <chunkZ>` | Moves you to a safe spot in a loaded chunk | `servermedic.teleport` |
+| `/medic chunks forced [dimension] [page]` | Chunks kept loaded on purpose | `servermedic.diagnose` |
 | `/medic report` | Saves a health report in the world folder | `servermedic.report` |
 | `/medic report incident <id>` | Saves a report about one incident | `servermedic.report` |
+| `/medic report diagnostic <id> [coordinates]` | Saves a scan, with chunk coordinates only if you ask | `servermedic.report` |
 | `/medic live [on\|off]` | A live display above your hotbar. Without on or off, it switches | `servermedic.view` |
 | `/medic overhead` | Server Medic's own time, memory, work queue and failures | `servermedic.view` |
 | `/medic reload` | Reads the config file again | `servermedic.configure` |
@@ -19,11 +29,11 @@
 
 In chat you can hover over most lines for an explanation and click commands to run them. `/medic reload` is only typed for you, so a stray click can't run it. The console and RCON get the same text without the links.
 
-RCON only hears replies sent right away, so it won't show whether a reload worked. Check the server log for `config_reload`. The same goes for `/medic report`, which logs `report_written`.
+RCON only hears replies sent right away, so it won't show whether a reload worked. Check the server log for `config_reload`. The same goes for `/medic report`, which logs `report_written`, and for scans, which log `scan_ended`. Use `/medic diagnose status` to see a result over RCON.
 
 Anyone without permission gets the normal "Unknown or incomplete command" message and doesn't see `/medic` in tab completion.
 
-The numbers are explained in [monitoring.md](monitoring.md), incidents and alerts in [incidents.md](incidents.md).
+The numbers are explained in [monitoring.md](monitoring.md), incidents and alerts in [incidents.md](incidents.md), scans in [diagnostics.md](diagnostics.md).
 
 ## Permission levels
 
@@ -31,8 +41,10 @@ Each action uses a vanilla operator level from the `[permissions]` part of the c
 
 | Permission | Setting | Default | Sensitive | Used by |
 |---|---|---|---|---|
-| `servermedic.view` | `view_level` | 2 | | Health, history, dimensions, incidents, live display, overhead, help |
+| `servermedic.view` | `view_level` | 2 | | Health, history, dimensions, entities, incidents, live display, overhead, help |
 | `servermedic.alerts` | `alert_level` | 2 | | `/medic alerts`, alerts and join summaries |
+| `servermedic.diagnose` | `diagnose_level` | 3 | | `/medic diagnose`, `/medic inspect`, `/medic chunks` |
+| `servermedic.teleport` | `teleport_level` | 3 | | `/medic teleport` |
 | `servermedic.report` | `report_level` | 3 | | `/medic report` |
 | `servermedic.configure` | `configure_level` | 4 | Yes | `/medic reload` |
 

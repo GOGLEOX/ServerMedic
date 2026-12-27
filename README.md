@@ -25,13 +25,16 @@ Put the jar in the server's `mods` folder and start the server. It creates `worl
 | `/medic dimensions` | Shows loaded chunks and entities per dimension | Operator level 2 |
 | `/medic incidents` | Lists past and current trouble | Operator level 2 |
 | `/medic alerts` | Shows and changes your own alert settings | Operator level 2 |
+| `/medic diagnose` | Counts what is in the loaded chunks and lists the fullest ones | Operator level 3 |
+| `/medic inspect` | Shows what is in one chunk | Operator level 3 |
+| `/medic teleport` | Takes you to a safe spot in a loaded chunk | Operator level 3 |
 | `/medic report` | Saves a report you can share | Operator level 3 |
 | `/medic live` | Turns a live display above your hotbar on or off | Operator level 2 |
 | `/medic overhead` | Shows what Server Medic itself costs | Operator level 2 |
 | `/medic reload` | Reads the config again | Operator level 4 |
 | `/medic help` | Lists the commands you can use | Operator level 2 |
 
-More: [commands and permissions](docs/commands.md), [what the numbers mean](docs/monitoring.md), [incidents, alerts and reports](docs/incidents.md).
+More: [commands and permissions](docs/commands.md), [what the numbers mean](docs/monitoring.md), [incidents, alerts and reports](docs/incidents.md), [scans](docs/diagnostics.md).
 
 ## Configuration
 

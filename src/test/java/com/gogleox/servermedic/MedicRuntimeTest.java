@@ -4,6 +4,9 @@ import com.gogleox.servermedic.budget.Job;
 import com.gogleox.servermedic.budget.WorkScheduler;
 import com.gogleox.servermedic.config.ConfigFile;
 import com.gogleox.servermedic.config.ConfigResult;
+import com.gogleox.servermedic.diagnostic.LoadedChunks;
+import com.gogleox.servermedic.diagnostic.Scans;
+import com.gogleox.servermedic.diagnostic.WorldReader;
 import com.gogleox.servermedic.monitor.Monitor;
 import com.gogleox.servermedic.monitor.WorldReading;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +38,8 @@ class MedicRuntimeTest {
 
     @BeforeEach
     void start() {
-        runtime = MedicRuntime.start("1", dir, dir.resolve("none"), dir.resolve("data"), () -> new WorldReading(List.of()));
+        runtime = MedicRuntime.start("1", dir, dir.resolve("none"), dir.resolve("data"), () -> new WorldReading(List.of()),
+                new Scans(new LoadedChunks(), (dimension, x, z, visitor) -> WorldReader.Found.UNLOADED, System::nanoTime));
     }
 
     private boolean reload() {
@@ -141,7 +145,8 @@ class MedicRuntimeTest {
     @Test
     void reloadRepairsARejectedConfig() throws IOException {
         write("broken");
-        runtime = MedicRuntime.start("1", dir, dir.resolve("none"), dir.resolve("data"), () -> new WorldReading(List.of()));
+        runtime = MedicRuntime.start("1", dir, dir.resolve("none"), dir.resolve("data"), () -> new WorldReading(List.of()),
+                new Scans(new LoadedChunks(), (dimension, x, z, visitor) -> WorldReader.Found.UNLOADED, System::nanoTime));
         assertFalse(runtime.configValid());
         assertEquals(4, runtime.config().permissions().view());
 

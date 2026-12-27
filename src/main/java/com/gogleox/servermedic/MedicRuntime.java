@@ -4,6 +4,7 @@ import com.gogleox.servermedic.budget.WorkScheduler;
 import com.gogleox.servermedic.config.ConfigFile;
 import com.gogleox.servermedic.config.ConfigResult;
 import com.gogleox.servermedic.config.MedicConfig;
+import com.gogleox.servermedic.diagnostic.Scans;
 import com.gogleox.servermedic.incident.Event;
 import com.gogleox.servermedic.incident.Incidents;
 import com.gogleox.servermedic.log.EventLog;
@@ -40,6 +41,7 @@ public final class MedicRuntime {
     private final DiskQueue disk = new DiskQueue();
     private final Incidents incidents;
     private final ReportFolder reports;
+    private final Scans scans;
 
     private MedicConfig config;
     private boolean configValid;
@@ -50,10 +52,11 @@ public final class MedicRuntime {
     private boolean stopped;
 
     private MedicRuntime(String version, Path serverConfigDir, Path dataDir, Supplier<WorldReading> world,
-                         ConfigResult loaded) {
+                         Scans scans, ConfigResult loaded) {
         this.version = version;
         this.serverConfigDir = serverConfigDir;
         this.world = world;
+        this.scans = scans;
         this.configValid = loaded.config().isPresent();
         this.config = loaded.config().orElseGet(MedicConfig::safeFallback);
         this.scheduler = newScheduler();
@@ -64,14 +67,14 @@ public final class MedicRuntime {
 
     /** @param dataDir the mod's own folder inside the world, created when there is something to save */
     static MedicRuntime start(String version, Path serverConfigDir, Path defaultConfigsDir, Path dataDir,
-                              Supplier<WorldReading> world) {
+                              Supplier<WorldReading> world, Scans scans) {
         ConfigResult result = ConfigFile.load(serverConfigDir, defaultConfigsDir);
         logProblems(result);
         if (result.config().isEmpty()) {
             EventLog.warn("config_rejected", "file", ConfigFile.NAME,
                     "using", "safe defaults, commands limited to level 4");
         }
-        MedicRuntime runtime = new MedicRuntime(version, serverConfigDir, dataDir, world, result);
+        MedicRuntime runtime = new MedicRuntime(version, serverConfigDir, dataDir, world, scans, result);
         EventLog.info("started", "version", version, "config", runtime.configValid ? "ok" : "rejected");
         return runtime;
     }
@@ -244,6 +247,10 @@ public final class MedicRuntime {
 
     public Incidents incidents() {
         return incidents;
+    }
+
+    public Scans scans() {
+        return scans;
     }
 
     public WorkScheduler scheduler() {

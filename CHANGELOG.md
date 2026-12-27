@@ -9,3 +9,5 @@
 - `/medic report` saves a report you can share
 - Per-world config that can be reloaded without a restart
 - Works with LuckPerms and other mods that use Forge's permission system
+- `/medic diagnose` counts what is in the loaded chunks and lists the fullest ones, without loading any
+- `/medic inspect`, `/medic teleport`, `/medic entities` and `/medic chunks forced`

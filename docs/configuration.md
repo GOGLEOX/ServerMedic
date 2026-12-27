@@ -28,6 +28,11 @@ A reload either applies the whole file or changes nothing. If the file is invali
 | `alerts.cooldown_seconds` | Shortest time between two alerts of the same kind |
 | `incidents.enabled` | Whether incidents are recorded. Without them there are no alerts |
 | `incidents.retention_days`, `incidents.maximum_records` | How long and how many incidents are kept |
+| `diagnostics.enabled` | Whether scans can be started |
+| `diagnostics.maximum_duration_seconds` | When a scan gives up |
+| `diagnostics.allow_teleport` | Whether `/medic teleport` works |
+| `diagnostics.top_results` | How many of the fullest chunks a scan lists |
+| `diagnostics.maximum_candidates` | The most different entity and block entity types a scan keeps apart |
 | `storage.maximum_reports` | How many reports are kept. The oldest is deleted first |
 | `storage.maximum_report_kib` | The largest a report may be |
 | `resources.optional_tick_budget_ms` | Most time per tick for optional work |
@@ -36,6 +41,8 @@ A reload either applies the whole file or changes nothing. If the file is invali
 | `resources.tracked_memory_target_mb` | Limit for the stored history |
 | `permissions.view_level` | Who can see information |
 | `permissions.alert_level` | Who gets alerts |
+| `permissions.diagnose_level` | Who can scan and inspect |
+| `permissions.teleport_level` | Who can teleport to chunks |
 | `permissions.report_level` | Who can save reports |
 | `permissions.configure_level` | Who can reload the config |
 | `permissions.luckperms_enabled` | Whether permission mods are asked |
@@ -59,7 +66,7 @@ Missing settings use their defaults. A setting the mod doesn't recognise is logg
 - Entity limits must not decrease from tick to operation to hour.
 - The history has to fit in `tracked_memory_target_mb`. The defaults use about 0.2 MB.
 - Lists hold up to 256 entries, and there can be up to 16 policies.
-- The diagnostics and cleanup settings don't do anything in this version.
+- The cleanup settings don't do anything in this version.
 
 ## Why it isn't a normal Forge config
 

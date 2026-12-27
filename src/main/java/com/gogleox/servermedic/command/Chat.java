@@ -59,6 +59,20 @@ final class Chat {
         return link(text, ClickEvent.Action.SUGGEST_COMMAND, command, "Click to type " + command);
     }
 
+    /** @param command what to run for another page, up to the number */
+    static void pageLinks(CommandSourceStack source, Page<?> page, String command) {
+        if (page.total() > 1) {
+            MutableComponent footer = note("Page " + page.number() + " of " + page.total());
+            if (page.number() > 1) {
+                footer.append(" ").append(run("[previous]", command + (page.number() - 1)));
+            }
+            if (page.number() < page.total()) {
+                footer.append(" ").append(run("[next]", command + (page.number() + 1)));
+            }
+            send(source, footer);
+        }
+    }
+
     private static MutableComponent link(String text, ClickEvent.Action action, String command, String hint) {
         return Component.literal(text).withStyle(style -> style
                 .withColor(ChatFormatting.AQUA)

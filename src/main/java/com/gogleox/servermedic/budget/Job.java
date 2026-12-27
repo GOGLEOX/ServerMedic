@@ -10,6 +10,14 @@ public interface Job {
      */
     boolean step();
 
+    /**
+     * True for work a person asked for and is waiting on. It goes on slowly when the server is very busy,
+     * where all other work stops.
+     */
+    default boolean continuesUnderLoad() {
+        return false;
+    }
+
     /** Called once if the job is cancelled, fails, or is still waiting when the server stops. */
     default void abandoned() {
     }
