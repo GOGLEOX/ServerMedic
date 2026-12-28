@@ -1,6 +1,6 @@
 # Support
 
-Open an [issue](https://github.com/GOGLEOX/ServerMedic/issues) for bugs, questions and ideas.
+Open an [issue](https://github.com/GOGLEOX/ServerMedic/issues) for bugs and ideas.
 
 For a bug, include:
 

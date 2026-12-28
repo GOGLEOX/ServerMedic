@@ -46,4 +46,4 @@ With a Java 17 JDK, run `./gradlew build`. The jar ends up in `build/libs`. More
 
 ## Help and license
 
-See [SUPPORT.md](SUPPORT.md) for questions and bugs, and [SECURITY.md](SECURITY.md) for security problems. Server Medic is released under the [MIT License](LICENSE).
+See [SUPPORT.md](SUPPORT.md) for bugs and ideas, and [SECURITY.md](SECURITY.md) for security problems. Server Medic is released under the [MIT License](LICENSE).
