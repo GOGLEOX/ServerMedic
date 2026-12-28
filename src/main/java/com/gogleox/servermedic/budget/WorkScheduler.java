@@ -15,13 +15,15 @@ public final class WorkScheduler {
     private static final double THROTTLED_SHARE = 0.25;
     /** Load has to drop this far below a limit before the limit is lifted, to avoid flickering. */
     private static final double RECOVERED_SHARE = 0.9;
+    /** The longest rest after a step that took too long. */
+    private static final int MAX_REST_TICKS = 100;
     private static final long FAILURE_MEMORY_NANOS = 300_000_000_000L;
 
     public enum Mode {
         NORMAL("full budget"),
         THROTTLED("ticks are slow, using a quarter of the budget"),
         DEGRADED("something in Server Medic failed recently, using a quarter of the budget"),
-        PAUSED("ticks are very slow, only scans you start go on, slowly");
+        PAUSED("ticks are very slow, optional work waits");
 
         private final String reason;
 
@@ -49,6 +51,7 @@ public final class WorkScheduler {
     private boolean failed;
     private long failedAt;
     private long overruns;
+    private int restTicks;
 
     /**
      * @param slowNanos     tick time at which the budget is cut
@@ -75,10 +78,7 @@ public final class WorkScheduler {
 
     /** @return false if the job already ended or was never submitted */
     public boolean cancel(Job job) {
-        boolean found = job == active || waiting.remove(job);
-        if (job == active) {
-            active = null;
-        }
+        boolean found = remove(job);
         if (found) {
             abandon(job);
         }
@@ -107,20 +107,22 @@ public final class WorkScheduler {
      * @param alreadySpent time Server Medic used this tick, which comes out of the same budget
      */
     public void run(long alreadySpent) {
-        Job next = active == null ? waiting.peek() : active;
-        if (next == null || mode == Mode.PAUSED && !next.continuesUnderLoad()) {
+        if (!busy() && waiting.isEmpty()) {
+            restTicks = Math.max(0, restTicks - 1);
             return;
         }
-        long allowed = (long) (budgetNanos * (mode == Mode.NORMAL ? 1 : THROTTLED_SHARE)) - alreadySpent;
-        if (allowed <= 0) {
+        long share = (long) (budgetNanos * (mode == Mode.NORMAL ? 1 : THROTTLED_SHARE));
+        long allowed = share - alreadySpent;
+        if (mode == Mode.PAUSED || restTicks > 0 || allowed <= 0) {
+            restTicks = Math.max(0, restTicks - 1);
+            passOver();
             return;
         }
         long start = clock.getAsLong();
         long used = 0;
         for (int steps = 0; used < allowed && steps < MAX_STEPS_PER_TICK; steps++) {
             if (active == null) {
-                next = waiting.peek();
-                if (next == null || mode == Mode.PAUSED && !next.continuesUnderLoad()) {
+                if (waiting.isEmpty()) {
                     break;
                 }
                 active = waiting.poll();
@@ -130,7 +132,30 @@ public final class WorkScheduler {
         }
         if (used > allowed * 2) {
             overruns++;
+            // Pays the time back, so that the average stays inside the budget.
+            restTicks = (int) Math.min(MAX_REST_TICKS, used / share);
         }
+    }
+
+    private void passOver() {
+        Job job = active == null ? waiting.peek() : active;
+        try {
+            if (job.passedOver()) {
+                remove(job);
+            }
+        } catch (RuntimeException e) {
+            remove(job);
+            reportFailure(e);
+            abandon(job);
+        }
+    }
+
+    private boolean remove(Job job) {
+        if (job == active) {
+            active = null;
+            return true;
+        }
+        return waiting.remove(job);
     }
 
     private void stepActive() {
@@ -194,7 +219,7 @@ public final class WorkScheduler {
         return maxWaiting;
     }
 
-    /** Ticks where a single step ran so long that optional work took over twice its budget. */
+    /** Ticks where a single step ran so long that optional work took over twice its budget. It then rests. */
     public long overruns() {
         return overruns;
     }

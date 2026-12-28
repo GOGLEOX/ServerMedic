@@ -24,7 +24,7 @@ class ScanTest {
     private record Thing(int id, String type) {
     }
 
-    /** A world in a map. Block entities have the ID -1. */
+    /** A world in a map. Block entities have negative IDs. */
     private final Map<String, List<Thing>> world = new HashMap<>();
     private final LoadedChunks loaded = new LoadedChunks();
     private final List<Scan> ended = new ArrayList<>();
@@ -42,10 +42,10 @@ class ScanTest {
             return Found.UNLOADED;
         }
         for (Thing thing : things) {
-            if (thing.id() < 0) {
-                visitor.blockEntity(thing.type());
-            } else {
-                visitor.entity(thing.id(), thing.type());
+            boolean go = thing.id() < 0
+                    ? visitor.blockEntity(thing.id(), thing.type()) : visitor.entity(thing.id(), thing.type());
+            if (!go) {
+                break;
             }
         }
         return x >= 0 ? Found.TICKING : Found.LOADED;
@@ -188,7 +188,46 @@ class ScanTest {
     }
 
     @Test
-    void goesOnSlowlyWhileTheServerIsOverloaded() {
+    void crowdedChunkTakesSeveralSteps() {
+        chunk(OVERWORLD, 0, 0);
+        chunk(OVERWORLD, 1, 0);
+        put(OVERWORLD, 0, 0, "minecraft:item", 4200);
+        put(OVERWORLD, 1, 0, "minecraft:cow", 7);
+        for (int i = 1; i <= 1300; i++) {
+            world.get(OVERWORLD + "0,0").add(new Thing(-i, "minecraft:chest"));
+        }
+        cost = 600;
+        Scan scan = start(Scope.ALL);
+        int ticks = 0;
+        while (!scan.state().ended()) {
+            tick();
+            ticks++;
+        }
+        assertTrue(ticks >= 6, "took " + ticks);
+        assertEquals(State.COMPLETE, scan.state());
+        assertEquals(4207, scan.sum().entityTotal());
+        assertEquals(1300, scan.sum().blockEntityTotal());
+        assertEquals(4200, scan.entitySpots().get(0).count());
+        assertEquals(2, scan.read());
+    }
+
+    @Test
+    void chunkUnloadedHalfwayIsNotCounted() {
+        chunk(OVERWORLD, 0, 0);
+        put(OVERWORLD, 0, 0, "minecraft:item", 1200);
+        cost = 1000;
+        Scan scan = start(Scope.ALL);
+        tick();
+        world.clear();
+        tick();
+        tick();
+        assertEquals(State.PARTIAL, scan.state());
+        assertEquals(0, scan.sum().entityTotal());
+        assertEquals(1, scan.unloaded());
+    }
+
+    @Test
+    void waitsWhileTheServerIsOverloadedAndGivesUpInTime() {
         for (int x = 0; x < 100; x++) {
             chunk(OVERWORLD, x, 0);
         }
@@ -197,7 +236,13 @@ class ScanTest {
         scheduler.update(5e6);
         assertEquals(WorkScheduler.Mode.PAUSED, scheduler.mode());
         tick();
-        assertEquals(3, scan.read());
+        assertEquals(0, scan.read());
+        now += 31_000_000_000L;
+        tick();
+        assertEquals(State.PARTIAL, scan.state());
+        assertTrue(scan.reason().contains("too busy"));
+        assertTrue(scans.running().isEmpty());
+        assertEquals(1, ended.size());
     }
 
     @Test

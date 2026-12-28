@@ -3,6 +3,7 @@ package com.gogleox.servermedic.diagnostic;
 import com.gogleox.servermedic.budget.Job;
 import com.gogleox.servermedic.diagnostic.WorldReader.Found;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -18,12 +19,14 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
- * Counts what is in the chunks that were loaded when it started, one chunk per step. It keeps no hold on
- * the world between steps. The world goes on meanwhile, so the counts aren't from a single moment.
+ * Counts what is in the chunks that were loaded when it started, in small steps. A crowded chunk takes several.
+ * It keeps no hold on the world between steps. The world goes on meanwhile, so the counts aren't from a single moment.
  */
 public final class Scan implements Job {
     /** The most entities it tells apart, to not count one twice that moves to another chunk. */
     private static final int MAX_ENTITIES = 200_000;
+    /** The most things to count in one step. */
+    private static final int STEP_SIZE = 500;
 
     public enum State {
         WAITING,
@@ -89,17 +92,31 @@ public final class Scan implements Job {
 
     private final Map<String, Integer> chunkEntities = new HashMap<>();
     private final Map<String, Integer> chunkBlocks = new HashMap<>();
+    private final LongOpenHashSet chunkPositions = new LongOpenHashSet();
+    private int counted;
+    private boolean moreInChunk;
+    /** Skips what earlier steps counted and stops the reader when this step has done its share. */
     private final WorldReader.Visitor visitor = new WorldReader.Visitor() {
         @Override
-        public void entity(int entity, String type) {
-            if (seen.add(entity)) {
-                chunkEntities.merge(type, 1, Integer::sum);
-            }
+        public boolean entity(int entity, String type) {
+            return seen.contains(entity) || roomLeft() && seen.add(entity) && count(chunkEntities, type);
         }
 
         @Override
-        public void blockEntity(String type) {
-            chunkBlocks.merge(type, 1, Integer::sum);
+        public boolean blockEntity(long position, String type) {
+            return chunkPositions.contains(position)
+                    || roomLeft() && chunkPositions.add(position) && count(chunkBlocks, type);
+        }
+
+        private boolean roomLeft() {
+            moreInChunk = counted >= STEP_SIZE;
+            return !moreInChunk;
+        }
+
+        private boolean count(Map<String, Integer> counts, String type) {
+            counts.merge(type, 1, Integer::sum);
+            counted++;
+            return true;
         }
     };
 
@@ -128,7 +145,7 @@ public final class Scan implements Job {
     @Override
     public boolean step() {
         state = State.RUNNING;
-        if (clock.getAsLong() - startedAt > limits.time().toNanos()) {
+        if (outOfTime()) {
             return end(State.PARTIAL, "the time limit was reached");
         }
         while (part < parts.size() && next >= parts.get(part).chunks().length) {
@@ -141,7 +158,7 @@ public final class Scan implements Job {
                     : end(State.PARTIAL, unloaded + " chunks were unloaded before they could be read");
         }
         Part current = parts.get(part);
-        long chunk = current.chunks()[next++];
+        long chunk = current.chunks()[next];
         read(current.dimension(), LoadedChunks.x(chunk), LoadedChunks.z(chunk));
         if (types > limits.maxTypes()) {
             return end(State.PARTIAL, "there are more types than diagnostics.maximum_candidates");
@@ -153,13 +170,24 @@ public final class Scan implements Job {
     }
 
     private void read(String dimension, int x, int z) {
-        chunkEntities.clear();
-        chunkBlocks.clear();
+        counted = 0;
+        moreInChunk = false;
         Found found = reader.visit(dimension, x, z, visitor);
-        if (found == Found.UNLOADED) {
-            unloaded++;
+        if (found != Found.UNLOADED && moreInChunk && seen.size() <= MAX_ENTITIES) {
             return;
         }
+        next++;
+        if (found == Found.UNLOADED) {
+            unloaded++;
+        } else {
+            keep(dimension, x, z, found);
+        }
+        chunkEntities.clear();
+        chunkBlocks.clear();
+        chunkPositions.clear();
+    }
+
+    private void keep(String dimension, int x, int z, Found found) {
         boolean ticking = found == Found.TICKING;
         Tally tally = dimensions.computeIfAbsent(dimension, name -> new Tally());
         int before = tally.types();
@@ -190,10 +218,13 @@ public final class Scan implements Job {
         }
     }
 
-    /** Somebody is waiting for the answer, most of all while the server is slow. */
+    private boolean outOfTime() {
+        return clock.getAsLong() - startedAt > limits.time().toNanos();
+    }
+
     @Override
-    public boolean continuesUnderLoad() {
-        return true;
+    public boolean passedOver() {
+        return outOfTime() && end(State.PARTIAL, "the server was too busy to finish it in time");
     }
 
     @Override

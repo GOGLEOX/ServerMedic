@@ -11,10 +11,17 @@ public interface WorldReader {
     }
 
     interface Visitor {
-        /** @param id tells entities apart for as long as the server runs */
-        void entity(int id, String type);
+        /**
+         * @param id tells entities apart for as long as the server runs
+         * @return false to stop reading the chunk
+         */
+        boolean entity(int id, String type);
 
-        void blockEntity(String type);
+        /**
+         * @param position tells block entities apart within a dimension
+         * @return false to stop reading the chunk
+         */
+        boolean blockEntity(long position, String type);
     }
 
     Found visit(String dimension, int x, int z, Visitor visitor);

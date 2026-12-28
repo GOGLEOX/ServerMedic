@@ -23,7 +23,7 @@ The game goes on during a scan. Things move, appear and disappear, so the counts
 
 A scan says if it isn't complete, and why:
 
-- the time limit was reached
+- the time limit was reached, or the server was too busy to finish in time
 - chunks were unloaded before they could be read
 - there were too many types or entities to keep apart
 - somebody cancelled it, or the config was reloaded
@@ -32,7 +32,9 @@ What was read until then is kept and shown.
 
 ## How it stays light
 
-One scan runs at a time. It works within `optional_tick_budget_ms` per tick and stops for that tick once the time is used up. On a slow server it uses a quarter of that, so it takes longer. A single very full chunk can go over, because a chunk is read in one go.
+One scan runs at a time. It works within `optional_tick_budget_ms` per tick and stops for that tick once the time is used up. A crowded chunk is read over several ticks. On a slow server a scan uses a quarter of the budget, so it takes longer.
+
+While ticks are slower than `critical_mspt`, a scan waits like all other optional work. If that lasts until the time limit, it gives up and keeps what it has read. Try again when the server has calmed down a little, or use a profiler.
 
 The last five scans are kept until the server stops.
 

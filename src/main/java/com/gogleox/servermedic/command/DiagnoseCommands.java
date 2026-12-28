@@ -1,6 +1,7 @@
 package com.gogleox.servermedic.command;
 
 import com.gogleox.servermedic.MedicRuntime;
+import com.gogleox.servermedic.budget.WorkScheduler;
 import com.gogleox.servermedic.diagnostic.HeldChunks;
 import com.gogleox.servermedic.diagnostic.SafeSpot;
 import com.gogleox.servermedic.diagnostic.Scan;
@@ -161,8 +162,17 @@ final class DiagnoseCommands {
             throw Nodes.failure("Scan " + running.get().id() + " is still running. Wait for it, or stop it with "
                     + "/medic diagnose cancel " + running.get().id() + ".");
         }
-        return current.scans().start(scope, current.config(), current.scheduler(), ended)
+        Scan scan = current.scans().start(scope, current.config(), current.scheduler(), ended)
                 .orElseThrow(() -> Nodes.failure("Too much work is waiting already. Try again in a moment."));
+        warnIfWaiting(source, current);
+        return scan;
+    }
+
+    private static void warnIfWaiting(CommandSourceStack source, MedicRuntime current) {
+        if (current.scheduler().mode() == WorkScheduler.Mode.PAUSED) {
+            Chat.send(source, Chat.warning("The server is overloaded, so scans wait until it gets better. They give up after "
+                    + current.config().diagnostics().maximumDurationSeconds() + " seconds."));
+        }
     }
 
     @FunctionalInterface
@@ -188,6 +198,7 @@ final class DiagnoseCommands {
         if (!scan.state().ended()) {
             Chat.send(source, Chat.line(ScanText.state(scan)));
             Chat.send(source, Chat.line(ScanText.coverage(scan)));
+            warnIfWaiting(source, current);
             Chat.send(source, Chat.run("[refresh]", "/medic diagnose status " + scan.id()).append(" ")
                     .append(Chat.run("[cancel]", "/medic diagnose cancel " + scan.id())));
             return;

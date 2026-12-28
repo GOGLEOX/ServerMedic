@@ -11,10 +11,11 @@ public interface Job {
     boolean step();
 
     /**
-     * True for work a person asked for and is waiting on. It goes on slowly when the server is very busy,
-     * where all other work stops.
+     * Called instead of {@link #step} while it waits in a tick that has no time for it. Must be cheap.
+     *
+     * @return true if it has waited too long and ended itself
      */
-    default boolean continuesUnderLoad() {
+    default boolean passedOver() {
         return false;
     }
 

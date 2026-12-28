@@ -83,6 +83,41 @@ class WorkSchedulerTest {
     }
 
     @Test
+    void restsAfterALongStepUntilTheAverageFitsTheBudget() {
+        TimedJob job = new TimedJob(5, 5000);
+        scheduler.submit(job);
+        int ticks = 0;
+        while (job.left > 0) {
+            scheduler.run(0);
+            ticks++;
+        }
+        assertTrue(now <= (ticks + 5) * 1000L, now + " in " + ticks);
+        assertEquals(5, scheduler.overruns());
+    }
+
+    @Test
+    void aWaitingJobCanGiveUp() {
+        int[] asked = {0};
+        scheduler.submit(new Job() {
+            @Override
+            public boolean step() {
+                throw new AssertionError();
+            }
+
+            @Override
+            public boolean passedOver() {
+                return ++asked[0] == 3;
+            }
+        });
+        modeAt(100);
+        for (int i = 0; i < 5; i++) {
+            scheduler.run(0);
+        }
+        assertEquals(3, asked[0]);
+        assertEquals(0, scheduler.waiting());
+    }
+
+    @Test
     void stepsThatTakeNoTimeCannotLoopForever() {
         TimedJob job = new TimedJob(Integer.MAX_VALUE, 0);
         scheduler.submit(job);
