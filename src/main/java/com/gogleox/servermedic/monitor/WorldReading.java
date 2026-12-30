@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.OptionalInt;
 
 /** Loaded content per dimension at one moment, taken from counters the game already keeps. */
-public record WorldReading(List<Dimension> dimensions) {
+public record WorldReading(int players, List<Dimension> dimensions) {
 
     public WorldReading {
         dimensions = List.copyOf(dimensions);

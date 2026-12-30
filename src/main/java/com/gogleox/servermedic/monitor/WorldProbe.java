@@ -25,6 +25,6 @@ public final class WorldProbe implements Supplier<WorldReading> {
                     EntityTotals.parse(level.gatherChunkSourceStats()),
                     level.getForcedChunks().size()));
         }
-        return new WorldReading(dimensions);
+        return new WorldReading(server.getPlayerCount(), dimensions);
     }
 }

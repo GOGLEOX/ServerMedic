@@ -81,6 +81,12 @@ public final class Scans {
         return Optional.ofNullable(recent.peekFirst());
     }
 
+    /** The newest ended scan of a dimension or more that read anything. */
+    public Optional<Scan> latestResult() {
+        return recent.stream()
+                .filter(scan -> scan.state().ended() && !scan.scope().chunk() && scan.read() > 0).findFirst();
+    }
+
     /** The newest ended scan that looked at this dimension, or at all of them if it is null. */
     public Optional<Scan> latestCovering(String dimension) {
         return recent.stream()

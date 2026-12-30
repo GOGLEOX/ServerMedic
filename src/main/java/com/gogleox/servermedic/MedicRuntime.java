@@ -7,9 +7,12 @@ import com.gogleox.servermedic.config.MedicConfig;
 import com.gogleox.servermedic.diagnostic.Scans;
 import com.gogleox.servermedic.incident.Event;
 import com.gogleox.servermedic.incident.Incidents;
+import com.gogleox.servermedic.intelligence.Analysis;
+import com.gogleox.servermedic.intelligence.Evidence;
 import com.gogleox.servermedic.log.EventLog;
 import com.gogleox.servermedic.log.FailureLog;
 import com.gogleox.servermedic.monitor.JvmProbe;
+import com.gogleox.servermedic.monitor.JvmReading;
 import com.gogleox.servermedic.monitor.Monitor;
 import com.gogleox.servermedic.monitor.WorldReading;
 import com.gogleox.servermedic.storage.DiskQueue;
@@ -21,6 +24,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -32,6 +36,8 @@ import java.util.function.Supplier;
 /** State for one server run. Built when a server starts, dropped when it stops. */
 public final class MedicRuntime {
     private static final double NANOS_PER_MS = 1e6;
+    /** An hour at the default interval. Keeps looking for findings well below a tick. */
+    private static final int ANALYZED_SAMPLES = 720;
 
     private final String version;
     private final Path serverConfigDir;
@@ -188,6 +194,14 @@ public final class MedicRuntime {
             writingReport = false;
             return false;
         }
+    }
+
+    /** Looks for what stands out, using only what was already measured. */
+    public Analysis.Result analyze(long now, Instant wall) {
+        return Analysis.of(new Evidence(now, wall, monitor.sampleInterval(), config.alerts(), monitor.readings(ANALYZED_SAMPLES),
+                monitor.jvm().map(JvmReading::heapMax).orElse(OptionalLong.empty()),
+                incidents.recent(),
+                scans.latestResult().map(scan -> Evidence.Seen.of(scan, wall)).orElse(null)));
     }
 
     void tickStarted() {

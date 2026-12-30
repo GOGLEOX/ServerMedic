@@ -19,7 +19,7 @@ class MonitorTest {
 
     private final List<RuntimeException> failures = new ArrayList<>();
     private JvmReading jvm = jvm(OptionalDouble.of(0.25), OptionalLong.of(0));
-    private WorldReading world = new WorldReading(List.of(
+    private WorldReading world = new WorldReading(0, List.of(
             new WorldReading.Dimension("a:a", 10, OptionalInt.of(5), 0)));
     /** Starts below zero because nanoTime is allowed to. */
     private long now = -3_000 * MS;
@@ -93,6 +93,25 @@ class MonitorTest {
 
         assertEquals(10 * MS, monitor.window(now, MINUTE).orElseThrow().peakNanos());
         assertEquals(900 * MS, monitor.window(now, Duration.ofMinutes(5)).orElseThrow().peakNanos());
+    }
+
+    @Test
+    void readingsKeepWhatWasKnownAtTheTime() {
+        Monitor monitor = monitor(5, 5);
+        world = null;
+        run(monitor, 101, 10, 50);
+        world = new WorldReading(3, List.of(new WorldReading.Dimension("a:a", 10, OptionalInt.of(5), 0)));
+        run(monitor, 202, 20, 50);
+
+        List<Reading> readings = monitor.readings(100);
+        assertEquals(3, readings.size());
+        assertEquals(OptionalInt.empty(), readings.get(0).entities());
+        assertEquals(OptionalInt.empty(), readings.get(0).players());
+        assertEquals(OptionalInt.of(5), readings.get(2).entities());
+        assertEquals(OptionalInt.of(3), readings.get(2).players());
+        assertEquals(20, readings.get(2).tickMs(), 0.01);
+        assertTrue(readings.get(0).endedAt() < readings.get(2).endedAt());
+        assertEquals(readings.subList(1, 3), monitor.readings(2));
     }
 
     @Test
@@ -205,7 +224,7 @@ class MonitorTest {
     @Test
     void oneUnknownEntityCountMakesTheTotalUnknown() {
         assertEquals(5, world.entities().orElseThrow());
-        assertTrue(new WorldReading(List.of(world.dimensions().get(0),
+        assertTrue(new WorldReading(0, List.of(world.dimensions().get(0),
                 new WorldReading.Dimension("b:b", 1, OptionalInt.empty(), 0))).entities().isEmpty());
     }
 

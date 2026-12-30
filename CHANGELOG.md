@@ -11,3 +11,5 @@
 - Works with LuckPerms and other mods that use Forge's permission system
 - `/medic diagnose` counts what is in the loaded chunks and lists the fullest ones, without loading any
 - `/medic inspect`, `/medic teleport`, `/medic entities` and `/medic chunks forced`
+- `/medic findings` says what stands out compared with your server's normal state, and what to do next
+- `/medic profiler` shows which spark commands help, if spark is installed

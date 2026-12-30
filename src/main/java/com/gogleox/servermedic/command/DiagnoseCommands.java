@@ -260,6 +260,13 @@ final class DiagnoseCommands {
         Chat.send(source, teleportLink(source, current, line, where));
     }
 
+    /** Only where a chunk is, with the same links. */
+    void place(CommandSourceStack source, MedicRuntime current, Spot spot) {
+        String where = spot.dimension() + " " + spot.x() + " " + spot.z();
+        Chat.send(source, teleportLink(source, current, Chat.line(Report.Line.of("Where", where)).append(" ")
+                .append(Chat.run("[inspect]", "/medic inspect " + where)), where));
+    }
+
     private MutableComponent teleportLink(CommandSourceStack source, MedicRuntime current, MutableComponent line,
                                           String where) {
         if (source.getEntity() instanceof ServerPlayer && current.config().diagnostics().allowTeleport()

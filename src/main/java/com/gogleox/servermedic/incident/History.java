@@ -217,6 +217,11 @@ final class History {
         }
     }
 
+    /** The ones kept in memory, newest first. */
+    List<Incident> recent() {
+        return List.copyOf(recent.descendingMap().values());
+    }
+
     /**
      * Gets incidents in the order asked for. Those in memory are handed over right away, others after
      * the disk thread has read them.

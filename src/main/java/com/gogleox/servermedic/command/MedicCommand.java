@@ -45,9 +45,11 @@ public final class MedicCommand {
             new Entry("/medic incidents", "past and current trouble", Action.VIEW),
             new Entry("/medic alerts", "your alert settings", Action.ALERTS),
             new Entry("/medic report", "save a report you can share", Action.REPORT),
+            new Entry("/medic findings", "what stands out and what to do", Action.DIAGNOSE),
             new Entry("/medic diagnose", "count what is in the loaded chunks", Action.DIAGNOSE),
             new Entry("/medic entities", "entity types from the last scan", Action.VIEW),
             new Entry("/medic chunks forced", "chunks kept loaded on purpose", Action.DIAGNOSE),
+            new Entry("/medic profiler", "how to find out what takes time", Action.DIAGNOSE),
             new Entry("/medic live", "turn the display above your hotbar on or off", Action.VIEW),
             new Entry("/medic overhead", "what Server Medic itself costs", Action.VIEW),
             new Entry("/medic reload", "read the config file again", Action.CONFIGURE),
@@ -55,12 +57,14 @@ public final class MedicCommand {
 
     private final Nodes nodes;
     private final DiagnoseCommands diagnose;
+    private final FindingCommands findings;
     private final LiveView live;
 
     /** @param runtime returns null while no server is running */
     public MedicCommand(Supplier<MedicRuntime> runtime, Gatekeeper gatekeeper, LiveView live) {
         this.nodes = new Nodes(runtime, gatekeeper);
         this.diagnose = new DiagnoseCommands(nodes);
+        this.findings = new FindingCommands(nodes, diagnose);
         this.live = live;
     }
 
@@ -106,6 +110,7 @@ public final class MedicCommand {
                 .then(nodes.node("overhead", Action.VIEW, this::overhead))
                 .then(nodes.node("reload", Action.CONFIGURE, this::reload));
         diagnose.addTo(medic);
+        findings.addTo(medic);
         dispatcher.register(medic);
     }
 
@@ -266,6 +271,9 @@ public final class MedicCommand {
         }
         if (nodes.allows(source, current, Action.REPORT)) {
             links.append(Chat.suggest("[save report]", "/medic report incident " + incident.id())).append(" ");
+        }
+        if (nodes.allows(source, current, Action.DIAGNOSE)) {
+            links.append(Chat.run("[findings]", "/medic findings")).append(" ");
         }
         Chat.send(source, links.append(Chat.run("[all incidents]", "/medic incidents")));
     }

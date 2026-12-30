@@ -155,7 +155,8 @@ public final class Scan implements Job {
         if (part >= parts.size()) {
             return unloaded == 0
                     ? end(State.COMPLETE, null)
-                    : end(State.PARTIAL, unloaded + " chunks were unloaded before they could be read");
+                    : end(State.PARTIAL, unloaded + (unloaded == 1 ? " chunk was" : " chunks were")
+                            + " unloaded before the scan got there");
         }
         Part current = parts.get(part);
         long chunk = current.chunks()[next];

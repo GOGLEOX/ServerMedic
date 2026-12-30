@@ -6,6 +6,8 @@ import com.gogleox.servermedic.diagnostic.Scan;
 import com.gogleox.servermedic.diagnostic.Spot;
 import com.gogleox.servermedic.diagnostic.Tally;
 import com.gogleox.servermedic.incident.Incident;
+import com.gogleox.servermedic.intelligence.Analysis;
+import com.gogleox.servermedic.intelligence.Finding;
 import com.gogleox.servermedic.monitor.JvmReading;
 import com.gogleox.servermedic.monitor.WindowStats;
 import com.gogleox.servermedic.monitor.WorldReading;
@@ -28,6 +30,7 @@ import java.util.List;
  */
 record Export(String text, String json) {
     static final int MAX_INCIDENTS = 100;
+    private static final String HINTS = "These are hints, not proof of a cause.";
 
     /**
      * @param listed   the newest incidents, at most {@link #MAX_INCIDENTS}
@@ -42,6 +45,11 @@ record Export(String text, String json) {
                 Runtime.getRuntime().availableProcessors()));
         section(text, "Last 60 minutes", Report.history(runtime.monitor(), now, 60, config));
         runtime.monitor().world().ifPresent(world -> section(text, "Dimensions", Report.dimensions(world)));
+        Analysis.Result analysis = runtime.analyze(now, wall);
+        text.append("\nWhat stands out\n  ").append(analysis.basis()).append("\n  ").append(HINTS).append('\n');
+        for (Finding finding : analysis.findings()) {
+            section(text, finding.summary(), FindingCommands.lines(finding));
+        }
         section(text, "Server Medic itself", Report.overhead(runtime.monitor(), runtime.scheduler(),
                 runtime.failures(), now, config.resources(), runtime.incidents().storageProblem()));
         section(text, "Incidents, " + listed.size() + " of " + kept + " kept",
@@ -56,6 +64,7 @@ record Export(String text, String json) {
         json.add("windows", windows);
         runtime.monitor().jvm().ifPresent(jvm -> json.add("memory", memory(jvm)));
         runtime.monitor().world().ifPresent(world -> json.add("dimensions", dimensions(world)));
+        json.add("findings", findings(analysis));
         JsonArray incidents = new JsonArray();
         listed.forEach(incident -> incidents.add(incident.toJson()));
         json.add("incidents", incidents);
@@ -181,6 +190,27 @@ record Export(String text, String json) {
         limit.addProperty("critical_tick_ms", limits.criticalMspt());
         limit.addProperty("warning_heap_percent", limits.warningHeapPercent());
         json.add("limits", limit);
+        return json;
+    }
+
+    private static JsonObject findings(Analysis.Result analysis) {
+        JsonObject json = new JsonObject();
+        json.addProperty("basis", analysis.basis());
+        json.addProperty("note", HINTS);
+        JsonArray all = new JsonArray();
+        for (Finding finding : analysis.findings()) {
+            JsonObject part = new JsonObject();
+            part.addProperty("kind", finding.kind().word());
+            part.addProperty("severity", finding.severity().name());
+            part.addProperty("confidence", finding.confidence().name());
+            part.addProperty("summary", finding.summary());
+            part.addProperty("measured", finding.measured());
+            part.addProperty("meaning", finding.meaning());
+            part.addProperty("advice", finding.advice());
+            part.addProperty("limits", finding.limits());
+            all.add(part);
+        }
+        json.add("list", all);
         return json;
     }
 

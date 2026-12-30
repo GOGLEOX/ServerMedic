@@ -10,6 +10,9 @@
 | `/medic alerts [on\|off]` | Your own alert settings | `servermedic.alerts` |
 | `/medic alerts severity <warning\|critical>` | The lowest severity you hear about | `servermedic.alerts` |
 | `/medic alerts ack <id\|all>` | Marks incidents as seen, for you only | `servermedic.alerts` |
+| `/medic findings` | What stands out right now, most important first | `servermedic.diagnose` |
+| `/medic findings <name>` | The numbers behind one finding and what to do next | `servermedic.diagnose` |
+| `/medic profiler` | Whether spark is installed and which of its commands help | `servermedic.diagnose` |
 | `/medic diagnose` | Counts what is in all loaded chunks | `servermedic.diagnose` |
 | `/medic diagnose dimension <dimension>` | The same for one dimension | `servermedic.diagnose` |
 | `/medic diagnose status [id]` | Progress or result of a scan, the newest if you don't pick one | `servermedic.diagnose` |
@@ -33,7 +36,7 @@ RCON only hears replies sent right away, so it won't show whether a reload worke
 
 Anyone without permission gets the normal "Unknown or incomplete command" message and doesn't see `/medic` in tab completion.
 
-The numbers are explained in [monitoring.md](monitoring.md), incidents and alerts in [incidents.md](incidents.md), scans in [diagnostics.md](diagnostics.md).
+The numbers are explained in [monitoring.md](monitoring.md), incidents and alerts in [incidents.md](incidents.md), scans in [diagnostics.md](diagnostics.md), findings and spark in [findings.md](findings.md).
 
 ## Permission levels
 
@@ -43,7 +46,7 @@ Each action uses a vanilla operator level from the `[permissions]` part of the c
 |---|---|---|---|---|
 | `servermedic.view` | `view_level` | 2 | | Health, history, dimensions, entities, incidents, live display, overhead, help |
 | `servermedic.alerts` | `alert_level` | 2 | | `/medic alerts`, alerts and join summaries |
-| `servermedic.diagnose` | `diagnose_level` | 3 | | `/medic diagnose`, `/medic inspect`, `/medic chunks` |
+| `servermedic.diagnose` | `diagnose_level` | 3 | | `/medic diagnose`, `/medic inspect`, `/medic chunks`, `/medic findings`, `/medic profiler` |
 | `servermedic.teleport` | `teleport_level` | 3 | | `/medic teleport` |
 | `servermedic.report` | `report_level` | 3 | | `/medic report` |
 | `servermedic.configure` | `configure_level` | 4 | Yes | `/medic reload` |

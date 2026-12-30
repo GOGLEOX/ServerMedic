@@ -1,8 +1,11 @@
 package com.gogleox.servermedic.monitor;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 /**
@@ -11,7 +14,7 @@ import java.util.OptionalLong;
  */
 final class MetricHistory {
     private static final int BYTES_PER_SLOT =
-            TickHistogram.BUCKETS * Short.BYTES + 7 * Long.BYTES + 3 * Integer.BYTES + Float.BYTES;
+            TickHistogram.BUCKETS * Short.BYTES + 7 * Long.BYTES + 6 * Integer.BYTES + Float.BYTES;
     private static final int UNKNOWN = -1;
     private static final double MAX_TPS = 20;
 
@@ -28,6 +31,9 @@ final class MetricHistory {
     private final float[] cpu;
     private final int[] gcRuns;
     private final int[] gcMillis;
+    private final int[] chunks;
+    private final int[] entities;
+    private final int[] players;
     private int open;
     private int stored;
 
@@ -45,6 +51,9 @@ final class MetricHistory {
         cpu = new float[slots];
         gcRuns = new int[slots];
         gcMillis = new int[slots];
+        chunks = new int[slots];
+        entities = new int[slots];
+        players = new int[slots];
     }
 
     static long estimateBytes(int capacity) {
@@ -78,14 +87,22 @@ final class MetricHistory {
         ownPeak[open] = Math.max(ownPeak[open], nanos);
     }
 
-    /** Closes the open sample. The collector figures are what happened during it, not totals. */
-    void commit(long now, long coveredNanos, JvmReading jvm, OptionalLong runs, OptionalLong millis) {
+    /**
+     * Closes the open sample. The collector figures are what happened during it, not totals.
+     *
+     * @param world null if it wasn't read for this sample
+     */
+    void commit(long now, long coveredNanos, JvmReading jvm, OptionalLong runs, OptionalLong millis,
+                WorldReading world) {
         endedAt[open] = now;
         covered[open] = coveredNanos;
         heap[open] = jvm == null ? UNKNOWN : jvm.heapUsed();
         cpu[open] = jvm == null || jvm.cpu().isEmpty() ? Float.NaN : (float) jvm.cpu().getAsDouble();
         gcRuns[open] = compact(runs);
         gcMillis[open] = compact(millis);
+        chunks[open] = world == null ? UNKNOWN : world.chunks();
+        entities[open] = world == null ? UNKNOWN : world.entities().orElse(UNKNOWN);
+        players[open] = world == null ? UNKNOWN : world.players();
         open = (open + 1) % slots;
         stored = Math.min(stored + 1, slots - 1);
         clearOpen();
@@ -164,6 +181,28 @@ final class MetricHistory {
                 peakHeap,
                 runs == UNKNOWN ? OptionalLong.empty() : OptionalLong.of(runs),
                 millis == UNKNOWN ? OptionalLong.empty() : OptionalLong.of(millis)));
+    }
+
+    /** The newest closed samples with ticks in them, oldest first. */
+    List<Reading> readings(int most) {
+        List<Reading> readings = new ArrayList<>(Math.min(stored, most));
+        for (int back = Math.min(stored, most); back >= 1; back--) {
+            int slot = Math.floorMod(open - back, slots);
+            if (ticks[slot] == 0 || covered[slot] <= 0) {
+                continue;
+            }
+            readings.add(new Reading(endedAt[slot], covered[slot], Math.min(MAX_TPS, ticks[slot] * 1e9 / covered[slot]),
+                    tickSum[slot] / 1e6 / ticks[slot], tickPeak[slot] / 1e6,
+                    heap[slot] == UNKNOWN ? OptionalLong.empty() : OptionalLong.of(heap[slot]),
+                    Float.isNaN(cpu[slot]) ? OptionalDouble.empty() : OptionalDouble.of(cpu[slot]),
+                    gcMillis[slot] == UNKNOWN ? OptionalLong.empty() : OptionalLong.of(gcMillis[slot]),
+                    known(chunks[slot]), known(entities[slot]), known(players[slot])));
+        }
+        return readings;
+    }
+
+    private static OptionalInt known(int value) {
+        return value == UNKNOWN ? OptionalInt.empty() : OptionalInt.of(value);
     }
 
     private static int compact(OptionalLong value) {

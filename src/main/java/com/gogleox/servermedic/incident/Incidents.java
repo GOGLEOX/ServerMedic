@@ -210,9 +210,19 @@ public final class Incidents {
      * @param done called on the server thread with what was found, or null if the file can't be read
      */
     public void load(Collection<Long> ids, Executor serverThread, Consumer<List<Incident>> done) {
-        history.load(ids, serverThread, loaded -> done.accept(loaded == null ? null : loaded.stream()
+        history.load(ids, serverThread, loaded -> done.accept(loaded == null ? null : current(loaded)));
+    }
+
+    /** The newest few, newest first. */
+    public List<Incident> recent() {
+        return current(history.recent());
+    }
+
+    /** What is saved about an open incident can be a little behind. */
+    private List<Incident> current(List<Incident> saved) {
+        return saved.stream()
                 .map(incident -> open().stream().filter(i -> i.id() == incident.id()).findFirst().orElse(incident))
-                .toList()));
+                .toList();
     }
 
     public List<Incident> open() {

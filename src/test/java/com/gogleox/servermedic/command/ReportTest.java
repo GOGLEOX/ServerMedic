@@ -61,7 +61,7 @@ class ReportTest {
         Map<String, String> lines = after(1300,
                 new JvmReading(512 * MB, 600 * MB, OptionalLong.of(2048 * MB), 100 * MB,
                         OptionalDouble.of(0.125), OptionalLong.of(9), OptionalLong.of(90)),
-                new WorldReading(List.of(
+                new WorldReading(0, List.of(
                         new WorldReading.Dimension("a:a", 500, OptionalInt.of(40), 1),
                         new WorldReading.Dimension("b:b", 29, OptionalInt.of(2), 0))));
 
@@ -172,7 +172,7 @@ class ReportTest {
             all.add(new WorldReading.Dimension("mod:d" + i, 1, OptionalInt.of(i), i == 22 ? 4 : 0));
         }
         all.add(new WorldReading.Dimension("mod:unknown", 1, OptionalInt.empty(), 0));
-        List<Report.Line> lines = Report.dimensions(new WorldReading(all));
+        List<Report.Line> lines = Report.dimensions(new WorldReading(0, all));
 
         assertEquals("mod:d22", lines.get(0).label());
         assertEquals("1 chunks, 22 entities, 4 force-loaded", lines.get(0).value());

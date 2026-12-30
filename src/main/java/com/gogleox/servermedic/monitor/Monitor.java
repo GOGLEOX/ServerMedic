@@ -1,6 +1,7 @@
 package com.gogleox.servermedic.monitor;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
@@ -100,20 +101,19 @@ public final class Monitor {
 
     private void closeSample(long now, boolean readWorld) {
         jvm = read(jvmProbe);
+        WorldReading reading = readWorld && worldProbe != null ? read(worldProbe) : null;
+        if (reading != null) {
+            world = reading;
+            worldReadAt = now;
+        }
         history.commit(now, now - sampleStart, jvm,
                 since(previous == null ? null : previous.gcRuns(), jvm == null ? null : jvm.gcRuns()),
-                since(previous == null ? null : previous.gcMillis(), jvm == null ? null : jvm.gcMillis()));
+                since(previous == null ? null : previous.gcMillis(), jvm == null ? null : jvm.gcMillis()),
+                reading);
         if (jvm != null) {
             previous = jvm;
         }
         sampleStart = now;
-        if (readWorld && worldProbe != null) {
-            WorldReading reading = read(worldProbe);
-            if (reading != null) {
-                world = reading;
-                worldReadAt = now;
-            }
-        }
     }
 
     private <T> T read(Supplier<T> probe) {
@@ -150,6 +150,11 @@ public final class Monitor {
     /** Like {@link #window}, for a stretch that ended a while ago. */
     public Optional<WindowStats> between(long now, Duration newest, Duration oldest) {
         return history.window(now, newest.toNanos(), oldest.toNanos());
+    }
+
+    /** The newest samples, oldest first. */
+    public List<Reading> readings(int most) {
+        return history.readings(most);
     }
 
     public Duration sampleInterval() {
