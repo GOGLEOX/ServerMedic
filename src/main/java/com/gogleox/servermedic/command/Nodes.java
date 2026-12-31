@@ -14,6 +14,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
+import java.util.Arrays;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -41,8 +42,9 @@ final class Nodes {
         return literal(name, action).executes(guarded(action, handler));
     }
 
-    LiteralArgumentBuilder<CommandSourceStack> literal(String name, Action action) {
-        return Commands.literal(name).requires(visibleWith(action));
+    /** A word that anyone who may do one of these things can see. */
+    LiteralArgumentBuilder<CommandSourceStack> literal(String name, Action... actions) {
+        return Commands.literal(name).requires(visibleWith(actions));
     }
 
     <T> RequiredArgumentBuilder<CommandSourceStack, T> argument(String name, ArgumentType<T> type, Action action,
@@ -54,15 +56,16 @@ final class Nodes {
      * Hides the command from anyone who may not use it. Datapack functions are parsed before the
      * server starts, when there is no config to check against, so everything passes at that point.
      */
-    private Predicate<CommandSourceStack> visibleWith(Action action) {
+    private Predicate<CommandSourceStack> visibleWith(Action... actions) {
         return source -> {
             MedicRuntime current = runtime.get();
-            return current == null || gatekeeper.allows(source, current, action);
+            return current == null
+                    || Arrays.stream(actions).anyMatch(action -> gatekeeper.allows(source, current, action));
         };
     }
 
     /** Checks again on every run, because functions skip the check above once they are loaded. */
-    private Command<CommandSourceStack> guarded(Action action, Handler handler) {
+    Command<CommandSourceStack> guarded(Action action, Handler handler) {
         return context -> {
             MedicRuntime current = runtime.get();
             if (current == null || !gatekeeper.allows(context.getSource(), current, action)) {

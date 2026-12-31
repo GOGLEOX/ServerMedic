@@ -19,6 +19,7 @@ public final class ConfigParser {
 
     private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]{1,64}");
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]{1,64}:[a-z0-9_./-]{1,192}");
+    private static final Pattern ZONE = Pattern.compile(ID.pattern() + "( -?[0-9]{1,8}){4}");
     private static final Pattern POLICY_NAME = Pattern.compile("[a-z0-9_]{1,32}");
     private static final Pattern MODE = Pattern.compile("threshold");
     private static final Pattern CATEGORY = Pattern.compile("items|xp|projectiles");
@@ -162,6 +163,8 @@ public final class ConfigParser {
                 s.textList("protected_entity_types", ID, ID_HINT),
                 s.textList("protected_item_ids", ID, ID_HINT),
                 s.textList("protected_tags", ID, ID_HINT),
+                s.textList("protected_zones", ZONE, "a dimension and two corners like "
+                        + "\"minecraft:overworld -100 -100 100 100\"").stream().map(Zone::parse).toList(),
                 s.integer("minimum_player_distance_blocks", 32, 0, 256));
         rejectUnknown(s);
         return protection;

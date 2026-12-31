@@ -22,6 +22,19 @@
 | `/medic inspect <dimension> <chunkX> <chunkZ>` | Everything in one loaded chunk | `servermedic.diagnose` |
 | `/medic teleport <dimension> <chunkX> <chunkZ>` | Moves you to a safe spot in a loaded chunk | `servermedic.teleport` |
 | `/medic chunks forced [dimension] [page]` | Chunks kept loaded on purpose | `servermedic.diagnose` |
+| `/medic chunks unforce preview <dimension> <chunkX> <chunkZ>` | Offers to take back a `/forceload` | `servermedic.configure` |
+| `/medic clear preview <category> <area> [filters]` | Shows what a cleanup would remove, see [cleanup.md](cleanup.md) | `servermedic.remediate` |
+| `/medic clear confirm <code>` | Removes what the preview listed | `servermedic.remediate` |
+| `/medic clear cancel <id>` | Drops a preview or stops a cleanup | `servermedic.remediate` |
+| `/medic remediate` | State of cleanup, your preview and the last result | `servermedic.remediate` |
+| `/medic remediate recommend` | Cleanups that look worth a preview after a scan | `servermedic.remediate` |
+| `/medic remediate confirm <code>` | Confirms releasing a chunk or saving the world | `servermedic.configure` |
+| `/medic remediate history [page]` | What was done, by whom and with what result | `servermedic.audit` |
+| `/medic protect list` | What cleanup never removes | `servermedic.remediate` |
+| `/medic limits` | How much Server Medic may do | `servermedic.view` |
+| `/medic save preview` | Offers to save the world | `servermedic.configure` |
+| `/medic emergency stop` | Ends every cleanup and blocks new ones | `servermedic.emergency` |
+| `/medic emergency resume` | Allows cleanup again | `servermedic.configure` |
 | `/medic report` | Saves a health report in the world folder | `servermedic.report` |
 | `/medic report incident <id>` | Saves a report about one incident | `servermedic.report` |
 | `/medic report diagnostic <id> [coordinates]` | Saves a scan, with chunk coordinates only if you ask | `servermedic.report` |
@@ -30,13 +43,13 @@
 | `/medic reload` | Reads the config file again | `servermedic.configure` |
 | `/medic help` | The commands you can use | `servermedic.view` |
 
-In chat you can hover over most lines for an explanation and click commands to run them. `/medic reload` is only typed for you, so a stray click can't run it. The console and RCON get the same text without the links.
+In chat you can hover over most lines for an explanation and click commands to run them. Anything that changes something is only typed for you, so a stray click can't run it. The console and RCON get the same text without the links.
 
-RCON only hears replies sent right away, so it won't show whether a reload worked. Check the server log for `config_reload`. The same goes for `/medic report`, which logs `report_written`, and for scans, which log `scan_ended`. Use `/medic diagnose status` to see a result over RCON.
+RCON only hears replies sent right away, so it won't show whether a reload worked. Check the server log for `config_reload`. The same goes for `/medic report`, which logs `report_written`, and for scans, which log `scan_ended`. Use `/medic diagnose status` to see a result over RCON. For cleanup, `/medic remediate` shows your preview with its code, and later the result.
 
 Anyone without permission gets the normal "Unknown or incomplete command" message and doesn't see `/medic` in tab completion.
 
-The numbers are explained in [monitoring.md](monitoring.md), incidents and alerts in [incidents.md](incidents.md), scans in [diagnostics.md](diagnostics.md), findings and spark in [findings.md](findings.md).
+The numbers are explained in [monitoring.md](monitoring.md), incidents and alerts in [incidents.md](incidents.md), scans in [diagnostics.md](diagnostics.md), findings and spark in [findings.md](findings.md), cleanup in [cleanup.md](cleanup.md).
 
 ## Permission levels
 
@@ -44,12 +57,16 @@ Each action uses a vanilla operator level from the `[permissions]` part of the c
 
 | Permission | Setting | Default | Sensitive | Used by |
 |---|---|---|---|---|
-| `servermedic.view` | `view_level` | 2 | | Health, history, dimensions, entities, incidents, live display, overhead, help |
+| `servermedic.view` | `view_level` | 2 | | Health, history, dimensions, entities, incidents, live display, overhead, limits, help |
 | `servermedic.alerts` | `alert_level` | 2 | | `/medic alerts`, alerts and join summaries |
 | `servermedic.diagnose` | `diagnose_level` | 3 | | `/medic diagnose`, `/medic inspect`, `/medic chunks`, `/medic findings`, `/medic profiler` |
 | `servermedic.teleport` | `teleport_level` | 3 | | `/medic teleport` |
 | `servermedic.report` | `report_level` | 3 | | `/medic report` |
-| `servermedic.configure` | `configure_level` | 4 | Yes | `/medic reload` |
+| `servermedic.audit` | `audit_level` | 3 | | `/medic remediate history` |
+| `servermedic.remediate` | `remediate_level` | 3 | Yes | `/medic clear`, `/medic remediate`, `/medic protect list` |
+| `servermedic.emergency` | `remediate_level` | 3 | Yes | `/medic emergency stop` |
+| `servermedic.configure` | `configure_level` | 4 | Yes | `/medic reload`, `/medic save`, `/medic chunks unforce`, `/medic emergency resume` |
+| `servermedic.override` | `override_protection_level` | 4 | Yes | Nothing. Protections can't be overridden |
 
 ## LuckPerms and other permission mods
 

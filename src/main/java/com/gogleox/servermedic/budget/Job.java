@@ -19,6 +19,11 @@ public interface Job {
         return false;
     }
 
+    /** Asked after each step. True leaves the rest of the work for the next tick, even if there is time. */
+    default boolean restsUntilNextTick() {
+        return false;
+    }
+
     /** Called once if the job is cancelled, fails, or is still waiting when the server stops. */
     default void abandoned() {
     }

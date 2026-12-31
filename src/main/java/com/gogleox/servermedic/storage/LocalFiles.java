@@ -1,6 +1,7 @@
 package com.gogleox.servermedic.storage;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -49,8 +50,30 @@ public final class LocalFiles {
         return true;
     }
 
+    /** @return the full length of the line, of which only the start fits in the buffer, or -1 at the end */
+    public static int readLine(InputStream in, byte[] buffer) throws IOException {
+        int length = 0;
+        int next;
+        while ((next = in.read()) >= 0 && next != '\n') {
+            if (length < buffer.length) {
+                buffer[length] = (byte) next;
+            }
+            length++;
+        }
+        return next < 0 && length == 0 ? -1 : length;
+    }
+
+    /** @return where the next write goes */
+    public static long write(FileChannel channel, byte[] content, long at) throws IOException {
+        ByteBuffer buffer = ByteBuffer.wrap(content);
+        while (buffer.hasRemaining()) {
+            channel.write(buffer, at + buffer.position());
+        }
+        return at + content.length;
+    }
+
     /** Replaces the file in one step, so a crash leaves either the old version or the new one. */
-    static void replace(Path file, byte[] content) throws IOException {
+    public static void replace(Path file, byte[] content) throws IOException {
         createFolder(file.getParent());
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.deleteIfExists(temporary);
@@ -71,7 +94,7 @@ public final class LocalFiles {
     }
 
     /** Writes a new file and waits until it is on disk. Fails if the name is taken. */
-    static void create(Path file, byte[] content) throws IOException {
+    public static void create(Path file, byte[] content) throws IOException {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             ByteBuffer buffer = ByteBuffer.wrap(content);
             while (buffer.hasRemaining()) {
@@ -83,6 +106,16 @@ public final class LocalFiles {
                 Files.deleteIfExists(file);
             }
             throw e;
+        }
+    }
+
+    /** Makes sure a new file's name is on disk too, where the system can do that. Windows can't. */
+    public static void syncFolder(Path folder) {
+        try (FileChannel channel = FileChannel.open(folder, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException e) {
+            // The content was synced already, which is as far as such a system goes.
+            return;
         }
     }
 

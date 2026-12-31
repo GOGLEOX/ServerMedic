@@ -76,6 +76,7 @@ public record MedicConfig(
             List<String> protectedEntityTypes,
             List<String> protectedItemIds,
             List<String> protectedTags,
+            List<Zone> protectedZones,
             int minimumPlayerDistanceBlocks) {
     }
 

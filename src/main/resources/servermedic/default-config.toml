@@ -44,7 +44,8 @@ maximum_concurrent_jobs = 1     # fixed at 1
 maximum_queue_entries = 128     # 1 to 1024
 tracked_memory_target_mb = 10   # 1 to 64
 
-# Not used in this version, up to the audit settings under [storage].
+# Cleanup by hand: items, experience orbs, arrows, common monsters and empty boats and minecarts. Every
+# cleanup shows a preview and needs a confirmation. /medic protect list shows what is never removed.
 [remediation]
 enabled = true
 require_confirmation = true     # cannot be turned off
@@ -53,21 +54,25 @@ maximum_entities_per_tick = 100 # 1 to 200
 maximum_entities_per_operation = 1000 # 1 to 5000
 maximum_entities_per_hour = 2000 # 1 to 10000
 audit_logging = true            # cannot be turned off
-broadcast_cleanup = true
+broadcast_cleanup = true        # tell all players after something was removed
 
 [remediation.protection]
 protect_named = true
 protect_tamed = true            # cannot be turned off
-protect_villagers = true
+protect_villagers = true        # villagers are always kept, whatever this says
 protect_persistent = true
 protect_unknown_modded = true   # cannot be turned off
 minimum_item_age_seconds = 120  # 0 to 3600
 protected_namespaces = []       # for example ["create"]
 protected_entity_types = []     # for example ["minecraft:allay"]
 protected_item_ids = []         # for example ["minecraft:elytra"]
-protected_tags = []
+protected_tags = []             # tags of items or entity types, without the #
+# Areas that are left alone at any height: a dimension, then x and z of two corners. For example
+# ["minecraft:overworld -100 -100 100 100"]
+protected_zones = []
 minimum_player_distance_blocks = 32 # 0 to 256
 
+# Not used in this version.
 [remediation.automation]
 enabled = false
 warning_seconds = 30            # 5 to 600
@@ -85,14 +90,16 @@ minimum_eligible_entities = 2000
 sustained_seconds = 60          # 5 to 3600
 max_removals = 500              # up to maximum_entities_per_operation
 
+# The audit log records every cleanup.
 [storage]
 audit_retention_days = 30       # 1 to 365
 audit_maximum_records = 10000   # 100 to 100000
 maximum_reports = 50            # 1 to 500
 maximum_report_kib = 256        # 16 to 4096
 
-# Vanilla operator levels, 0 (everyone) to 4 (owner). luckperms_enabled covers LuckPerms and any other mod
-# that uses Forge's permission system.
+# Vanilla operator levels, 0 (everyone) to 4 (owner). override_protection_level isn't used, because
+# protections can't be overridden. luckperms_enabled covers LuckPerms and any other mod that uses
+# Forge's permission system.
 [permissions]
 view_level = 2
 alert_level = 2

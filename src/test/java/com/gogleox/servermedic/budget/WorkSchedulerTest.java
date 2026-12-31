@@ -44,6 +44,27 @@ class WorkSchedulerTest {
     }
 
     @Test
+    void aJobCanLeaveTheRestForTheNextTick() {
+        int[] done = {0};
+        scheduler.submit(new Job() {
+            @Override
+            public boolean step() {
+                done[0]++;
+                return false;
+            }
+
+            @Override
+            public boolean restsUntilNextTick() {
+                return done[0] % 3 == 0;
+            }
+        });
+        scheduler.run(0);
+        assertEquals(3, done[0]);
+        scheduler.run(0);
+        assertEquals(6, done[0]);
+    }
+
+    @Test
     void jobsShareOneBudgetAndRunInOrder() {
         TimedJob first = new TimedJob(15, 100);
         TimedJob second = new TimedJob(15, 100);

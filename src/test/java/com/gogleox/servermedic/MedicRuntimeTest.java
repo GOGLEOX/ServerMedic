@@ -39,7 +39,8 @@ class MedicRuntimeTest {
     @BeforeEach
     void start() {
         runtime = MedicRuntime.start("1", dir, dir.resolve("none"), dir.resolve("data"), () -> new WorldReading(0, List.of()),
-                new Scans(new LoadedChunks(), (dimension, x, z, visitor) -> WorldReader.Found.UNLOADED, System::nanoTime));
+                new Scans(new LoadedChunks(), (dimension, x, z, visitor) -> WorldReader.Found.UNLOADED, System::nanoTime),
+                null);
     }
 
     private boolean reload() {
@@ -146,7 +147,8 @@ class MedicRuntimeTest {
     void reloadRepairsARejectedConfig() throws IOException {
         write("broken");
         runtime = MedicRuntime.start("1", dir, dir.resolve("none"), dir.resolve("data"), () -> new WorldReading(0, List.of()),
-                new Scans(new LoadedChunks(), (dimension, x, z, visitor) -> WorldReader.Found.UNLOADED, System::nanoTime));
+                new Scans(new LoadedChunks(), (dimension, x, z, visitor) -> WorldReader.Found.UNLOADED, System::nanoTime),
+                null);
         assertFalse(runtime.configValid());
         assertEquals(4, runtime.config().permissions().view());
 

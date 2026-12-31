@@ -51,7 +51,7 @@ record Export(String text, String json) {
             section(text, finding.summary(), FindingCommands.lines(finding));
         }
         section(text, "Server Medic itself", Report.overhead(runtime.monitor(), runtime.scheduler(),
-                runtime.failures(), now, config.resources(), runtime.incidents().storageProblem()));
+                runtime.failures(), now, config.resources(), runtime.storageProblem()));
         section(text, "Incidents, " + listed.size() + " of " + kept + " kept",
                 listed.stream().map(i -> IncidentText.row(i, wall)).toList());
 

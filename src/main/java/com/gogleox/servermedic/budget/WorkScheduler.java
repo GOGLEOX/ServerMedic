@@ -129,6 +129,9 @@ public final class WorkScheduler {
             }
             stepActive();
             used = clock.getAsLong() - start;
+            if (active != null && active.restsUntilNextTick()) {
+                break;
+            }
         }
         if (used > allowed * 2) {
             overruns++;

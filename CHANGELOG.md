@@ -13,3 +13,7 @@
 - `/medic inspect`, `/medic teleport`, `/medic entities` and `/medic chunks forced`
 - `/medic findings` says what stands out compared with your server's normal state, and what to do next
 - `/medic profiler` shows which spark commands help, if spark is installed
+- `/medic clear` removes old items, experience orbs, arrows, common monsters and empty boats and minecarts, after a preview
+- Named, tamed, equipped and modded things, and anything a player dropped, are never removed. `protected_zones` keeps whole areas out
+- An audit log of every cleanup, and `/medic emergency stop`
+- `/medic chunks unforce` and `/medic save`

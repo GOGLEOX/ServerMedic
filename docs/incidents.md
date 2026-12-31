@@ -43,6 +43,8 @@ Everything is in the `servermedic` folder inside the world.
 | `preferences.json` | Alert settings and what each admin has seen, by player UUID |
 | `reports/` | Saved reports |
 
+The files of a cleanup are described in [cleanup.md](cleanup.md).
+
 `incidents.jsonl` can hold older states of an incident too. The last line with its number counts. Deleted incidents leave the file at the next start at the latest.
 
 Files are only written when something happens, never for routine measurements. An open incident is saved once a minute.

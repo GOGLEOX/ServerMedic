@@ -34,7 +34,7 @@ public final class LoadedChunks {
         dimensions.clear();
     }
 
-    boolean contains(String dimension, int x, int z) {
+    public boolean contains(String dimension, int x, int z) {
         LongOpenHashSet chunks = dimensions.get(dimension);
         return chunks != null && chunks.contains(key(x, z));
     }
@@ -44,7 +44,7 @@ public final class LoadedChunks {
     }
 
     /** A copy, in no particular order. */
-    long[] of(String dimension) {
+    public long[] of(String dimension) {
         LongOpenHashSet chunks = dimensions.get(dimension);
         return chunks == null ? NONE : chunks.toLongArray();
     }
@@ -53,11 +53,11 @@ public final class LoadedChunks {
         return x & 0xFFFFFFFFL | (long) z << 32;
     }
 
-    static int x(long key) {
+    public static int x(long key) {
         return (int) key;
     }
 
-    static int z(long key) {
+    public static int z(long key) {
         return (int) (key >> 32);
     }
 }

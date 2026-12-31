@@ -78,7 +78,7 @@ final class IncidentFile {
             byte[] buffer = new byte[MAX_LINE];
             long start = 0;
             int length;
-            while ((length = readLine(in, buffer)) >= 0) {
+            while ((length = LocalFiles.readLine(in, buffer)) >= 0) {
                 String text = new String(buffer, 0, Math.min(length, MAX_LINE), StandardCharsets.UTF_8);
                 try {
                     JsonObject json = JsonParser.parseString(text).getAsJsonObject();
@@ -112,26 +112,13 @@ final class IncidentFile {
         return new Loaded(nextId, lines, damaged, false);
     }
 
-    /** @return the full length of the line, of which only the start fits in the buffer, or -1 at the end */
-    private static int readLine(InputStream in, byte[] buffer) throws IOException {
-        int length = 0;
-        int next;
-        while ((next = in.read()) >= 0 && next != '\n') {
-            if (length < buffer.length) {
-                buffer[length] = (byte) next;
-            }
-            length++;
-        }
-        return next < 0 && length == 0 ? -1 : length;
-    }
-
     /** Adds lines at the end. If that fails, the next try writes over what was left behind. */
     void append(Collection<Incident> incidents, long nextId) throws IOException {
         LocalFiles.createFolder(file.getParent());
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
                 LinkOption.NOFOLLOW_LINKS)) {
             if (end > 0 && channel.size() == end - 1) {
-                write(channel, new byte[] {'\n'}, end - 1);
+                LocalFiles.write(channel, new byte[] {'\n'}, end - 1);
             }
             if (channel.size() < end || end == 0) {
                 // New, or somebody removed it while the server was running.
@@ -141,13 +128,13 @@ final class IncidentFile {
             channel.truncate(end);
             long at = end;
             if (at == 0) {
-                at = write(channel, header(nextId), at);
+                at = LocalFiles.write(channel, header(nextId), at);
             }
             Map<Long, Line> added = new HashMap<>();
             for (Incident incident : incidents) {
                 byte[] line = bytes(incident.toJson());
                 added.put(incident.id(), new Line(at, line.length - 1));
-                at = write(channel, line, at);
+                at = LocalFiles.write(channel, line, at);
             }
             channel.force(true);
             end = at;
@@ -166,14 +153,14 @@ final class IncidentFile {
         long at;
         try (FileChannel from = open();
              FileChannel to = FileChannel.open(temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-            at = write(to, header(nextId), 0);
+            at = LocalFiles.write(to, header(nextId), 0);
             for (long id : new TreeSet<>(places.keySet())) {
                 if (keep.contains(id)) {
                     Line old = places.get(id);
                     byte[] line = new byte[old.length() + 1];
                     read(from, line, old);
                     moved.put(id, new Line(at, old.length()));
-                    at = write(to, line, at);
+                    at = LocalFiles.write(to, line, at);
                 }
             }
             to.force(true);
@@ -221,14 +208,6 @@ final class IncidentFile {
                 throw new IOException("the file is shorter than expected");
             }
         }
-    }
-
-    private static long write(FileChannel channel, byte[] content, long at) throws IOException {
-        ByteBuffer buffer = ByteBuffer.wrap(content);
-        while (buffer.hasRemaining()) {
-            channel.write(buffer, at + buffer.position());
-        }
-        return at + content.length;
     }
 
     private static byte[] header(long nextId) {

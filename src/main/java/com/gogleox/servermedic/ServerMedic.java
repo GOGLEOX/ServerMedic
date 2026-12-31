@@ -8,6 +8,7 @@ import com.gogleox.servermedic.diagnostic.LoadedChunks;
 import com.gogleox.servermedic.diagnostic.Scans;
 import com.gogleox.servermedic.monitor.WorldProbe;
 import com.gogleox.servermedic.permission.Gatekeeper;
+import com.gogleox.servermedic.remediation.LevelRealm;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -15,6 +16,8 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -54,7 +57,8 @@ public final class ServerMedic {
                 FMLPaths.GAMEDIR.get().resolve("defaultconfigs"),
                 world.resolve(ID),
                 new WorldProbe(event.getServer()),
-                new Scans(chunks, new LevelReader(event.getServer()), System::nanoTime));
+                new Scans(chunks, new LevelReader(event.getServer()), System::nanoTime),
+                new LevelRealm(event.getServer(), chunks));
     }
 
     /** Fires before the server starts and again on every datapack reload, so it only takes a getter. */
@@ -121,6 +125,21 @@ public final class ServerMedic {
     public void onLevelUnloaded(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel level) {
             chunks.dimensionUnloaded(level.dimension().location().toString());
+        }
+    }
+
+    /** Remembers which items a player dropped, so that a cleanup leaves them alone. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onItemTossed(ItemTossEvent event) {
+        if (!event.getPlayer().level().isClientSide) {
+            LevelRealm.markPlayerDrop(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onDeathDrops(LivingDropsEvent event) {
+        if (event.getEntity() instanceof ServerPlayer) {
+            event.getDrops().forEach(LevelRealm::markPlayerDrop);
         }
     }
 

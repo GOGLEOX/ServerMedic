@@ -29,12 +29,18 @@ A reload either applies the whole file or changes nothing. If the file is invali
 | `incidents.enabled` | Whether incidents are recorded. Without them there are no alerts |
 | `incidents.retention_days`, `incidents.maximum_records` | How long and how many incidents are kept |
 | `diagnostics.enabled` | Whether scans can be started |
-| `diagnostics.maximum_duration_seconds` | When a scan gives up |
+| `diagnostics.maximum_duration_seconds` | When a scan, preview or cleanup gives up |
 | `diagnostics.allow_teleport` | Whether `/medic teleport` works |
 | `diagnostics.top_results` | How many of the fullest chunks a scan lists |
 | `diagnostics.maximum_candidates` | The most different entity and block entity types a scan keeps apart |
 | `storage.maximum_reports` | How many reports are kept. The oldest is deleted first |
 | `storage.maximum_report_kib` | The largest a report may be |
+| `storage.audit_maximum_records`, `storage.audit_retention_days` | How much of the cleanup log is kept |
+| `remediation.enabled` | Whether anything can be removed, released or saved by command |
+| `remediation.confirmation_timeout_seconds` | How long the code of a preview works |
+| `remediation.maximum_entities_per_tick`, `_per_operation`, `_per_hour` | How much cleanup may remove |
+| `remediation.broadcast_cleanup` | Whether all players are told after a cleanup |
+| `remediation.protection.*` | What cleanup leaves alone, see [cleanup.md](cleanup.md) |
 | `resources.optional_tick_budget_ms` | Most time per tick for optional work |
 | `resources.maximum_queue_entries` | How many jobs can wait |
 | `resources.routine_target_mspt_overhead` | The target shown in `/medic overhead` |
@@ -44,7 +50,9 @@ A reload either applies the whole file or changes nothing. If the file is invali
 | `permissions.diagnose_level` | Who can scan and inspect |
 | `permissions.teleport_level` | Who can teleport to chunks |
 | `permissions.report_level` | Who can save reports |
-| `permissions.configure_level` | Who can reload the config |
+| `permissions.remediate_level` | Who can clean up and use the emergency stop |
+| `permissions.audit_level` | Who can see the cleanup history |
+| `permissions.configure_level` | Who can reload the config, release chunks, save the world and lift the emergency stop |
 | `permissions.luckperms_enabled` | Whether permission mods are asked |
 
 ## When something is wrong
@@ -61,12 +69,13 @@ Missing settings use their defaults. A setting the mod doesn't recognise is logg
 ## Settings with limits
 
 - `require_confirmation`, `audit_logging`, `protect_tamed` and `protect_unknown_modded` can't be turned off.
+- Villagers and traders are always kept, whatever `protect_villagers` says.
 - `remediate_level` must be 3 or 4. `configure_level` and `override_protection_level` must be 4.
 - `critical_tps` must be below `warning_tps`, and `critical_mspt` above `warning_mspt`.
 - Entity limits must not decrease from tick to operation to hour.
 - The history has to fit in `tracked_memory_target_mb`. The defaults use about 0.2 MB.
 - Lists hold up to 256 entries, and there can be up to 16 policies.
-- The cleanup settings don't do anything in this version.
+- Automatic cleanup isn't in this version, so `enabled = true` for automation or a policy logs a warning and stays off.
 
 ## Why it isn't a normal Forge config
 

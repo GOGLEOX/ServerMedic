@@ -15,15 +15,19 @@ import com.gogleox.servermedic.monitor.JvmProbe;
 import com.gogleox.servermedic.monitor.JvmReading;
 import com.gogleox.servermedic.monitor.Monitor;
 import com.gogleox.servermedic.monitor.WorldReading;
+import com.gogleox.servermedic.remediation.Operations;
+import com.gogleox.servermedic.remediation.Realm;
 import com.gogleox.servermedic.storage.DiskQueue;
 import com.gogleox.servermedic.storage.ReportFolder;
 import com.gogleox.servermedic.storage.SnapshotFile;
+import com.google.gson.JsonObject;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -48,6 +52,7 @@ public final class MedicRuntime {
     private final Incidents incidents;
     private final ReportFolder reports;
     private final Scans scans;
+    private final Operations operations;
 
     private MedicConfig config;
     private boolean configValid;
@@ -58,7 +63,7 @@ public final class MedicRuntime {
     private boolean stopped;
 
     private MedicRuntime(String version, Path serverConfigDir, Path dataDir, Supplier<WorldReading> world,
-                         Scans scans, ConfigResult loaded) {
+                         Scans scans, Realm realm, ConfigResult loaded) {
         this.version = version;
         this.serverConfigDir = serverConfigDir;
         this.world = world;
@@ -69,18 +74,20 @@ public final class MedicRuntime {
         this.monitor = newMonitor();
         this.incidents = new Incidents(dataDir, disk, Instant::now, System::nanoTime, config);
         this.reports = new ReportFolder(dataDir.resolve("reports"));
+        this.operations = new Operations(dataDir, disk, realm, this::scheduler, System::nanoTime, this::observed,
+                this::reportFailure, config);
     }
 
     /** @param dataDir the mod's own folder inside the world, created when there is something to save */
     static MedicRuntime start(String version, Path serverConfigDir, Path defaultConfigsDir, Path dataDir,
-                              Supplier<WorldReading> world, Scans scans) {
+                              Supplier<WorldReading> world, Scans scans, Realm realm) {
         ConfigResult result = ConfigFile.load(serverConfigDir, defaultConfigsDir);
         logProblems(result);
         if (result.config().isEmpty()) {
             EventLog.warn("config_rejected", "file", ConfigFile.NAME,
                     "using", "safe defaults, commands limited to level 4");
         }
-        MedicRuntime runtime = new MedicRuntime(version, serverConfigDir, dataDir, world, scans, result);
+        MedicRuntime runtime = new MedicRuntime(version, serverConfigDir, dataDir, world, scans, realm, result);
         EventLog.info("started", "version", version, "config", runtime.configValid ? "ok" : "rejected");
         return runtime;
     }
@@ -147,6 +154,7 @@ public final class MedicRuntime {
         boolean sameMonitoring = next.monitoring().equals(config.monitoring());
         config = next;
         configValid = true;
+        operations.configure(next);
         // Waiting work was planned under the old settings, so it is dropped rather than carried over.
         scheduler.close();
         scheduler = newScheduler();
@@ -222,6 +230,7 @@ public final class MedicRuntime {
                     return incidents.takeAlerts(end, config);
                 })
                 .orElse(List.of());
+        operations.update();
         scheduler.update(monitor.loadNanos());
         display.accept(alerts);
         scheduler.run(System.nanoTime() - end);
@@ -230,10 +239,12 @@ public final class MedicRuntime {
 
     void stop() {
         stopped = true;
+        operations.beforeStop();
         scheduler.close();
         incidents.beforeStop();
         if (disk.close()) {
             incidents.finish();
+            operations.finish();
         }
         EventLog.info("stopped");
     }
@@ -265,6 +276,31 @@ public final class MedicRuntime {
 
     public Scans scans() {
         return scans;
+    }
+
+    public Operations operations() {
+        return operations;
+    }
+
+    /** The first file that can't be saved right now. */
+    public Optional<String> storageProblem() {
+        return incidents.storageProblem().or(() -> Optional.ofNullable(operations.storageProblem()));
+    }
+
+    /** What is known about the server right now, in the names used by the audit log. */
+    private JsonObject observed() {
+        JsonObject observed = new JsonObject();
+        monitor.window(System.nanoTime(), Duration.ofMinutes(1)).ifPresent(minute -> {
+            observed.addProperty("tps_1m", Math.round(minute.tps() * 100) / 100.0);
+            observed.addProperty("tick_ms_1m", Math.round(minute.meanNanos() / 1e4) / 100.0);
+        });
+        monitor.world().ifPresent(counted -> {
+            counted.entities().ifPresent(total -> observed.addProperty("entities", total));
+            observed.addProperty("counted_seconds_ago", monitor.worldAge(System.nanoTime()).toSeconds());
+        });
+        incidents.open().stream().findFirst()
+                .ifPresent(incident -> observed.addProperty("open_incident", incident.id()));
+        return observed;
     }
 
     public WorkScheduler scheduler() {

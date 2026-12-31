@@ -94,7 +94,7 @@ final class DiagnoseCommands {
                         (context, current) -> entities(context, current, dimension(context)))));
         medic.then(nodes.literal("inspect", Action.DIAGNOSE).then(chunk(Action.DIAGNOSE, this::inspect)));
         medic.then(nodes.literal("teleport", Action.TELEPORT).then(chunk(Action.TELEPORT, DiagnoseCommands::teleport)));
-        medic.then(nodes.literal("chunks", Action.DIAGNOSE)
+        medic.then(nodes.literal("chunks", Action.DIAGNOSE, Action.CONFIGURE)
                 .then(nodes.node("forced", Action.DIAGNOSE, this::forcedEverywhere)
                         .then(nodes.argument("dimension", DimensionArgument.dimension(), Action.DIAGNOSE,
                                         (context, current) -> forced(context, current, 1))
@@ -113,13 +113,16 @@ final class DiagnoseCommands {
     }
 
     private ArgumentBuilder<CommandSourceStack, ?> chunk(Action action, Nodes.Handler handler) {
-        var range = IntegerArgumentType.integer(-MAX_CHUNK, MAX_CHUNK);
         return Commands.argument("dimension", DimensionArgument.dimension())
-                .then(Commands.argument("chunkX", range)
-                        .then(nodes.argument("chunkZ", range, action, handler)));
+                .then(Commands.argument("chunkX", chunkRange())
+                        .then(nodes.argument("chunkZ", chunkRange(), action, handler)));
     }
 
-    private static String dimension(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    static IntegerArgumentType chunkRange() {
+        return IntegerArgumentType.integer(-MAX_CHUNK, MAX_CHUNK);
+    }
+
+    static String dimension(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         return name(DimensionArgument.getDimension(context, "dimension"));
     }
 

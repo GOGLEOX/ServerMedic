@@ -52,12 +52,19 @@ public final class MedicCommand {
             new Entry("/medic profiler", "how to find out what takes time", Action.DIAGNOSE),
             new Entry("/medic live", "turn the display above your hotbar on or off", Action.VIEW),
             new Entry("/medic overhead", "what Server Medic itself costs", Action.VIEW),
+            new Entry("/medic remediate", "clean up items, orbs and monsters", Action.REMEDIATE),
+            new Entry("/medic remediate history", "what was cleaned up and by whom", Action.AUDIT),
+            new Entry("/medic protect list", "what cleanup never removes", Action.REMEDIATE),
+            new Entry("/medic save preview", "save the world now", Action.CONFIGURE),
+            new Entry("/medic emergency stop", "stop every cleanup", Action.EMERGENCY),
+            new Entry("/medic limits", "how much Server Medic may do", Action.VIEW),
             new Entry("/medic reload", "read the config file again", Action.CONFIGURE),
             new Entry("/medic help", "this list", Action.VIEW));
 
     private final Nodes nodes;
     private final DiagnoseCommands diagnose;
     private final FindingCommands findings;
+    private final CleanupCommands cleanup;
     private final LiveView live;
 
     /** @param runtime returns null while no server is running */
@@ -65,6 +72,7 @@ public final class MedicCommand {
         this.nodes = new Nodes(runtime, gatekeeper);
         this.diagnose = new DiagnoseCommands(nodes);
         this.findings = new FindingCommands(nodes, diagnose);
+        this.cleanup = new CleanupCommands(nodes);
         this.live = live;
     }
 
@@ -111,6 +119,7 @@ public final class MedicCommand {
                 .then(nodes.node("reload", Action.CONFIGURE, this::reload));
         diagnose.addTo(medic);
         findings.addTo(medic);
+        cleanup.addTo(medic);
         dispatcher.register(medic);
     }
 
@@ -356,7 +365,7 @@ public final class MedicCommand {
         CommandSourceStack source = context.getSource();
         Chat.send(source, Chat.title("Server Medic overhead"));
         Report.overhead(current.monitor(), current.scheduler(), current.failures(), System.nanoTime(),
-                        current.config().resources(), current.incidents().storageProblem())
+                        current.config().resources(), current.storageProblem())
                 .forEach(line -> Chat.send(source, Chat.line(line)));
     }
 
